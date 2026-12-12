@@ -1,0 +1,458 @@
+{
+  "hero_knight_iso_front": {
+    "w": 67,
+    "h": 109
+  },
+  "hero_knight_iso_back": {
+    "w": 65,
+    "h": 107
+  },
+  "hero_hunter_iso_front": {
+    "w": 59,
+    "h": 86
+  },
+  "hero_hunter_iso_back": {
+    "w": 61,
+    "h": 82
+  },
+  "hero_plague_iso_front": {
+    "w": 70,
+    "h": 80
+  },
+  "hero_plague_iso_back": {
+    "w": 66,
+    "h": 78
+  },
+  "hero_nun_iso_front": {
+    "w": 56,
+    "h": 83
+  },
+  "hero_nun_iso_back": {
+    "w": 53,
+    "h": 84
+  },
+  "npc_hooded_1": {
+    "w": 63,
+    "h": 80
+  },
+  "npc_merchant_talk": {
+    "w": 55,
+    "h": 82
+  },
+  "npc_merchant_desk": {
+    "w": 73,
+    "h": 81
+  },
+  "hero_knight_idle": {
+    "w": 91,
+    "h": 127
+  },
+  "hero_knight_atk": {
+    "w": 59,
+    "h": 88
+  },
+  "hero_knight_guard": {
+    "w": 58,
+    "h": 96
+  },
+  "hero_hunter_idle": {
+    "w": 83,
+    "h": 112
+  },
+  "hero_hunter_atk": {
+    "w": 63,
+    "h": 89
+  },
+  "hero_hunter_aim": {
+    "w": 61,
+    "h": 88
+  },
+  "hero_plague_idle": {
+    "w": 99,
+    "h": 107
+  },
+  "hero_plague_cast": {
+    "w": 71,
+    "h": 84
+  },
+  "hero_nun_idle": {
+    "w": 90,
+    "h": 109
+  },
+  "hero_nun_pray": {
+    "w": 41,
+    "h": 87
+  },
+  "hero_nun_cast": {
+    "w": 70,
+    "h": 87
+  },
+  "enemy_golgoth_idle": {
+    "w": 127,
+    "h": 162
+  },
+  "enemy_golgoth_atk": {
+    "w": 182,
+    "h": 237
+  },
+  "enemy_ghoul_idle": {
+    "w": 125,
+    "h": 114
+  },
+  "enemy_ghoul_hood": {
+    "w": 116,
+    "h": 114
+  },
+  "enemy_ghoul_atk": {
+    "w": 105,
+    "h": 89
+  },
+  "enemy_executioner_idle": {
+    "w": 126,
+    "h": 153
+  },
+  "enemy_executioner_atk": {
+    "w": 154,
+    "h": 142
+  },
+  "enemy_hound_idle": {
+    "w": 124,
+    "h": 97
+  },
+  "enemy_hound_atk": {
+    "w": 137,
+    "h": 74
+  },
+  "enemy_wraith_idle": {
+    "w": 113,
+    "h": 135
+  },
+  "portrait_knight": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_hunter": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_plague": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_nun": {
+    "w": 46,
+    "h": 45
+  },
+  "portrait_golgoth": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_ghoul": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_ghoul_hood": {
+    "w": 45,
+    "h": 45
+  },
+  "portrait_executioner": {
+    "w": 102,
+    "h": 103
+  },
+  "prop_market_stall": {
+    "w": 138,
+    "h": 134
+  },
+  "prop_chest_1": {
+    "w": 49,
+    "h": 47
+  },
+  "prop_chest_2": {
+    "w": 47,
+    "h": 42
+  },
+  "prop_crates": {
+    "w": 67,
+    "h": 56
+  },
+  "prop_barrels": {
+    "w": 76,
+    "h": 56
+  },
+  "prop_barrels_broken": {
+    "w": 60,
+    "h": 56
+  },
+  "prop_crate_single": {
+    "w": 42,
+    "h": 45
+  },
+  "prop_cart_1": {
+    "w": 95,
+    "h": 68
+  },
+  "prop_cart_2": {
+    "w": 90,
+    "h": 65
+  },
+  "prop_bones": {
+    "w": 79,
+    "h": 39
+  },
+  "prop_rubble_1": {
+    "w": 77,
+    "h": 51
+  },
+  "prop_rubble_2": {
+    "w": 75,
+    "h": 51
+  },
+  "prop_rubble_wall": {
+    "w": 83,
+    "h": 61
+  },
+  "prop_cage_1": {
+    "w": 29,
+    "h": 68
+  },
+  "prop_cage_2": {
+    "w": 28,
+    "h": 69
+  },
+  "prop_fence_iso": {
+    "w": 41,
+    "h": 68
+  },
+  "prop_fence_flat": {
+    "w": 81,
+    "h": 58
+  },
+  "prop_pillar_post": {
+    "w": 21,
+    "h": 72
+  },
+  "prop_tree_dead_1": {
+    "w": 74,
+    "h": 69
+  },
+  "prop_tree_dead_2": {
+    "w": 76,
+    "h": 56
+  },
+  "prop_obelisk": {
+    "w": 21,
+    "h": 46
+  },
+  "prop_lamp_post": {
+    "w": 46,
+    "h": 127
+  },
+  "prop_lamp_wall": {
+    "w": 44,
+    "h": 54
+  },
+  "arch_stone_gate": {
+    "w": 107,
+    "h": 110
+  },
+  "arch_shopfront": {
+    "w": 123,
+    "h": 107
+  },
+  "arch_chapel": {
+    "w": 128,
+    "h": 111
+  },
+  "arch_ruin_corner": {
+    "w": 118,
+    "h": 112
+  },
+  "arch_door_wall": {
+    "w": 76,
+    "h": 111
+  },
+  "arch_gargoyle": {
+    "w": 58,
+    "h": 104
+  },
+  "tile_cobble_curb": {
+    "w": 149,
+    "h": 77
+  },
+  "tile_cobble_puddle": {
+    "w": 148,
+    "h": 77
+  },
+  "tile_cobble_alt1": {
+    "w": 127,
+    "h": 72
+  },
+  "tile_cobble_alt2": {
+    "w": 127,
+    "h": 72
+  },
+  "tile_sewer_grate": {
+    "w": 128,
+    "h": 72
+  },
+  "prop_fountain": {
+    "w": 105,
+    "h": 93
+  },
+  "prop_clocktower": {
+    "w": 126,
+    "h": 99
+  },
+  "prop_bridge": {
+    "w": 142,
+    "h": 90
+  },
+  "prop_gallows": {
+    "w": 78,
+    "h": 97
+  },
+  "prop_signpost": {
+    "w": 48,
+    "h": 96
+  },
+  "combat_stained_glass": {
+    "w": 72,
+    "h": 113
+  },
+  "combat_iron_maiden": {
+    "w": 81,
+    "h": 113
+  },
+  "combat_blood_font": {
+    "w": 93,
+    "h": 91
+  },
+  "combat_pillar": {
+    "w": 68,
+    "h": 117
+  },
+  "combat_chains": {
+    "w": 106,
+    "h": 96
+  },
+  "combat_brazier_1": {
+    "w": 73,
+    "h": 108
+  },
+  "combat_brazier_2": {
+    "w": 67,
+    "h": 97
+  },
+  "combat_gravestones": {
+    "w": 205,
+    "h": 100
+  },
+  "combat_altar": {
+    "w": 95,
+    "h": 73
+  },
+  "combat_gargoyle_l": {
+    "w": 32,
+    "h": 64
+  },
+  "combat_gargoyle_r": {
+    "w": 32,
+    "h": 64
+  },
+  "combat_arch": {
+    "w": 77,
+    "h": 79
+  },
+  "combat_fence": {
+    "w": 76,
+    "h": 67
+  },
+  "combat_torch": {
+    "w": 41,
+    "h": 72
+  },
+  "combat_candles": {
+    "w": 30,
+    "h": 32
+  },
+  "icon_key": {
+    "w": 30,
+    "h": 30
+  },
+  "icon_torch": {
+    "w": 30,
+    "h": 30
+  },
+  "icon_bandage": {
+    "w": 30,
+    "h": 30
+  },
+  "icon_potion": {
+    "w": 30,
+    "h": 30
+  },
+  "item_torch_lg": {
+    "w": 41,
+    "h": 71
+  },
+  "item_lantern_lg": {
+    "w": 46,
+    "h": 68
+  },
+  "item_censer_lg": {
+    "w": 48,
+    "h": 68
+  },
+  "item_scales_lg": {
+    "w": 56,
+    "h": 60
+  },
+  "vfx_blood": {
+    "w": 55,
+    "h": 59
+  },
+  "vfx_slash": {
+    "w": 60,
+    "h": 64
+  },
+  "vfx_sparks": {
+    "w": 41,
+    "h": 38
+  },
+  "vfx_smoke": {
+    "w": 41,
+    "h": 68
+  },
+  "vfx_shadow_vortex": {
+    "w": 73,
+    "h": 74
+  },
+  "vfx_shadow_tendrils": {
+    "w": 74,
+    "h": 79
+  },
+  "vfx_poison_cloud": {
+    "w": 65,
+    "h": 69
+  },
+  "vfx_divine_pillar": {
+    "w": 99,
+    "h": 81
+  },
+  "vfx_shield_block": {
+    "w": 73,
+    "h": 71
+  },
+  "vfx_parry": {
+    "w": 64,
+    "h": 68
+  },
+  "portrait_hound": {
+    "w": 64,
+    "h": 64
+  },
+  "portrait_wraith": {
+    "w": 64,
+    "h": 64
+  }
+}

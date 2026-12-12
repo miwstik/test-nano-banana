@@ -1,0 +1,1109 @@
+// Turn-based Tactical Combat Engine (Darkest Dungeon / Gothic RPG style matching IMG_7068.png)
+
+import { ENEMY_TEMPLATES, HERO_TEMPLATES, ITEMS, STATUS_LABELS } from '../data/gameData.js';
+import { getSprite } from './assets.js';
+import { audio } from './audio.js';
+
+export class CombatEngine {
+  constructor(state, encounter, theme, callbacks) {
+    this.state = state;
+    this.encounter = encounter;
+    this.theme = theme || 'cathedral';
+    this.cb = callbacks; // { onCombatEnd(result), onHUDUpdate(), onChronicle(msg) }
+
+    this.time = 0;
+    this.round = 1;
+    this.busy = false;
+    this.ended = false;
+    this.shakeTime = 0;
+    this.shakeMag = 0;
+    this.pendingAllyAction = null; // { kind: 'skill'|'item', data }
+
+    this.vfxList = []; // { sprite, x, y, life, maxLife, scale, additive }
+    this.popups = [];  // { text, subtext, x, y, color, life, maxLife, isCrit }
+    this.embers = Array.from({ length: 28 }, () => ({
+      x: Math.random() * 1000,
+      y: Math.random() * 450,
+      vx: -10 - Math.random() * 16,
+      vy: -14 - Math.random() * 20,
+      r: 1.3 + Math.random() * 2.2,
+      a: 0.35 + Math.random() * 0.55,
+    }));
+
+    // Build combat enemies from encounter template
+    const nmMult = state.nightmare ? 1.35 : 1.0;
+    this.enemies = encounter.enemies.map((eid, idx) => {
+      const tpl = ENEMY_TEMPLATES[eid] || ENEMY_TEMPLATES.ghoul;
+      const maxHp = Math.round(tpl.maxHp * nmMult);
+      const enemy = {
+        uid: `e_${idx}`,
+        tplId: eid,
+        name: tpl.name,
+        hp: maxHp,
+        maxHp,
+        atk: Math.round(tpl.atk * nmMult),
+        def: tpl.def,
+        spd: tpl.spd,
+        shards: tpl.shards,
+        isBoss: !!tpl.isBoss,
+        isElite: !!tpl.isElite,
+        spriteIdle: tpl.spriteIdle,
+        spriteAtk: tpl.spriteAtk,
+        portrait: tpl.portrait,
+        scale: tpl.scale || 1.0,
+        moves: tpl.moves,
+        statuses: [],
+        nextMove: tpl.moves[0],
+        phase2: false,
+        anim: { lunge: 0, hurt: 0, pose: 'idle', poseTimer: 0 },
+      };
+      enemy.nextMove = this._pickEnemyMove(enemy);
+      return enemy;
+    });
+
+    // Reset temporary combat animations on party
+    this.heroAnims = this.state.party.map(() => ({ lunge: 0, hurt: 0, pose: 'idle', poseTimer: 0 }));
+    for (const h of this.state.party) {
+      h.ap = Math.min(h.maxAp, Math.max(2, h.ap));
+      h.statuses = h.statuses.filter((s) => s.id === 'bleed' || s.id === 'poison');
+      if (state.campBuffFights > 0) {
+        this._addStatus(h, 'buff_atk', 2);
+      }
+    }
+
+    // Selected enemy defaults to boss if present, otherwise first alive enemy
+    const bossIdx = this.enemies.findIndex((e) => e.isBoss);
+    this.selectedEnemyIdx = bossIdx >= 0 ? bossIdx : 0;
+
+    // Build initial round turn queue
+    this.turnQueue = [];
+    this.activeActor = null;
+    this.actedIds = new Set();
+
+    if (this.enemies.some((e) => e.isBoss)) {
+      audio.play('boss');
+      this.cb.onChronicle('GOLGOTH LE DÉCHU dresse sa lame ensanglantée ! Préparez-vous au combat !');
+    } else {
+      this.cb.onChronicle(`Combat engagé : ${encounter.name} ! Touchez une compétence pour frapper.`);
+    }
+
+    this._buildRoundQueue();
+    this._advanceTurn();
+  }
+
+  _pickEnemyMove(enemy) {
+    const pool = enemy.moves;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  _buildRoundQueue() {
+    const actors = [];
+    this.state.party.forEach((h, i) => {
+      if (h.hp > 0) {
+        actors.push({ side: 'hero', index: i, uid: h.id, spd: h.spd + Math.random() * 1.2, ref: h });
+      }
+    });
+    this.enemies.forEach((e, i) => {
+      if (e.hp > 0) {
+        actors.push({ side: 'enemy', index: i, uid: e.uid, spd: e.spd + Math.random() * 1.2, ref: e });
+      }
+    });
+    actors.sort((a, b) => b.spd - a.spd);
+    this.turnQueue = actors;
+    this.actedIds.clear();
+  }
+
+  getActiveHero() {
+    if (this.activeActor && this.activeActor.side === 'hero') {
+      return this.state.party[this.activeActor.index];
+    }
+    return null;
+  }
+
+  getActiveHeroTemplate() {
+    const h = this.getActiveHero();
+    if (!h) return null;
+    return HERO_TEMPLATES.find((t) => t.id === h.id);
+  }
+
+  getSelectedEnemy() {
+    if (this.enemies[this.selectedEnemyIdx] && this.enemies[this.selectedEnemyIdx].hp > 0) {
+      return this.enemies[this.selectedEnemyIdx];
+    }
+    const alive = this.enemies.findIndex((e) => e.hp > 0);
+    if (alive >= 0) {
+      this.selectedEnemyIdx = alive;
+      return this.enemies[alive];
+    }
+    return null;
+  }
+
+  _addStatus(unit, id, turns) {
+    const existing = unit.statuses.find((s) => s.id === id);
+    if (existing) {
+      existing.turns = Math.max(existing.turns, turns);
+    } else {
+      unit.statuses.push({ id, turns });
+    }
+  }
+
+  _hasStatus(unit, id) {
+    return unit.statuses.some((s) => s.id === id);
+  }
+
+  _getActorScreenPos(side, index, w, h) {
+    const floorY = h * 0.67;
+    if (side === 'hero') {
+      // 4 heroes spaced on left side (matching IMG_7068.png)
+      const startX = w * 0.11;
+      const spacing = Math.min(w * 0.098, 92);
+      return { x: startX + index * spacing, y: floorY };
+    } else {
+      const count = this.enemies.length;
+      const rightCenter = w * 0.72;
+      const spread = count === 1 ? 0 : count === 2 ? Math.min(w * 0.16, 130) : Math.min(w * 0.125, 114);
+      const offset = (index - (count - 1) / 2) * spread;
+      const e = this.enemies[index];
+      return { x: rightCenter + offset, y: floorY + (e && e.isBoss ? 6 : 0) };
+    }
+  }
+
+  _spawnVfx(sprite, x, y, scale = 1.15, additive = false) {
+    this.vfxList.push({ sprite, x, y, scale, additive, life: 0.48, maxLife: 0.48 });
+  }
+
+  _spawnPopup(text, x, y, color = '#fff2d6', isCrit = false, subtext = '') {
+    this.popups.push({
+      text,
+      subtext,
+      x: x + (Math.random() - 0.5) * 18,
+      y,
+      color,
+      isCrit,
+      life: isCrit ? 1.25 : 0.95,
+      maxLife: isCrit ? 1.25 : 0.95,
+    });
+  }
+
+  _triggerShake(mag = 7, dur = 0.22) {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeTime = Math.max(this.shakeTime, dur);
+  }
+
+  async _advanceTurn() {
+    if (this.ended) return;
+    if (this._checkVictoryOrDefeat()) return;
+
+    // Pick next alive un-acted actor
+    let next = null;
+    while (this.turnQueue.length > 0) {
+      const cand = this.turnQueue.shift();
+      if (cand.ref.hp > 0) {
+        next = cand;
+        break;
+      }
+    }
+
+    if (!next) {
+      // Start new round!
+      this.round += 1;
+      // Torch dims slightly each combat round
+      this.state.light = Math.max(0, +(this.state.light - 3).toFixed(1));
+      this._buildRoundQueue();
+      this.cb.onHUDUpdate();
+      this._advanceTurn();
+      return;
+    }
+
+    this.activeActor = next;
+    this.pendingAllyAction = null;
+    const unit = next.ref;
+
+    // Tick start-of-turn DoTs (Bleed, Poison) & decrement durations
+    const pos = this._getActorScreenPos(next.side, next.index, this._lastW || 932, this._lastH || 430);
+    let diedFromDot = false;
+
+    for (const st of [...unit.statuses]) {
+      if (st.id === 'bleed') {
+        const dmg = next.side === 'enemy' ? 9 : 7;
+        unit.hp = Math.max(0, unit.hp - dmg);
+        this._spawnPopup(`-${dmg}`, pos.x, pos.y - 78, '#e83838', false, 'SAIGNEMENT');
+        this._spawnVfx('vfx_blood', pos.x, pos.y - 50, 0.8);
+        audio.play('hit');
+      } else if (st.id === 'poison') {
+        const dmg = next.side === 'enemy' ? 10 : 7;
+        unit.hp = Math.max(0, unit.hp - dmg);
+        this._spawnPopup(`-${dmg}`, pos.x, pos.y - 92, '#6be058', false, 'POISON');
+        this._spawnVfx('vfx_poison_cloud', pos.x, pos.y - 50, 0.75, true);
+        audio.play('poison');
+      }
+    }
+
+    if (unit.hp <= 0) {
+      diedFromDot = true;
+    }
+
+    // Check Stun
+    const isStunned = this._hasStatus(unit, 'stun');
+
+    // Decrement status timers
+    unit.statuses.forEach((s) => (s.turns -= 1));
+    unit.statuses = unit.statuses.filter((s) => s.turns > 0);
+
+    if (diedFromDot) {
+      this.cb.onChronicle(`${unit.name} succombe à ses blessures !`);
+      this.actedIds.add(next.uid);
+      this.cb.onHUDUpdate();
+      if (!this._checkVictoryOrDefeat()) {
+        this.busy = true;
+        setTimeout(() => {
+          this.busy = false;
+          this._advanceTurn();
+        }, 520);
+      }
+      return;
+    }
+
+    if (isStunned) {
+      this._spawnPopup('ÉTOURDI', pos.x, pos.y - 84, '#f5c742', false);
+      this.cb.onChronicle(`${unit.name} est étourdi et perd son tour !`);
+      this.actedIds.add(next.uid);
+      this.cb.onHUDUpdate();
+      this.busy = true;
+      setTimeout(() => {
+        this.busy = false;
+        this._advanceTurn();
+      }, 650);
+      return;
+    }
+
+    if (next.side === 'hero') {
+      // Regenerate +1 AP at start of hero's turn
+      unit.ap = Math.min(unit.maxAp, unit.ap + 1);
+      this.busy = false;
+      this.cb.onHUDUpdate();
+      this.cb.onChronicle(`Tour de ${unit.name} (${unit.ap} AP) — Choisissez une action.`);
+    } else {
+      // Enemy AI turn
+      this.busy = true;
+      this.cb.onHUDUpdate();
+      setTimeout(() => this._executeEnemyTurn(next), 520);
+    }
+  }
+
+  // Player executes a skill
+  useHeroSkill(skillId, allyIdx = null) {
+    if (this.busy || this.ended) return;
+    const hero = this.getActiveHero();
+    const tpl = this.getActiveHeroTemplate();
+    if (!hero || !tpl) return;
+    const skill = tpl.skills.find((s) => s.id === skillId);
+    if (!skill) return;
+    if (hero.ap < skill.cost) {
+      audio.play('click');
+      this.cb.onChronicle(`Pas assez d’AP pour ${skill.name} (${skill.cost} AP requis).`);
+      return;
+    }
+
+    if (skill.target === 'ally' && allyIdx === null) {
+      this.pendingAllyAction = { kind: 'skill', data: skill };
+      this.cb.onChronicle(`Touchez le portrait d’un héros pour utiliser ${skill.name}.`);
+      this.cb.onHUDUpdate();
+      return;
+    }
+
+    this.pendingAllyAction = null;
+    this.busy = true;
+    hero.ap -= skill.cost;
+
+    const hIdx = this.activeActor.index;
+    const anim = this.heroAnims[hIdx];
+    anim.lunge = 1.0;
+    anim.pose = skill.target === 'self' ? 'guard' : 'atk';
+    anim.poseTimer = 0.55;
+
+    audio.play(skill.sfx || 'slash');
+
+    const w = this._lastW || 932;
+    const h = this._lastH || 430;
+    const lightCritBonus = this.state.light >= 60 ? 0.1 : 0;
+    const atkBuff = this._hasStatus(hero, 'buff_atk') ? 1.25 : 1.0;
+    const cursePen = this._hasStatus(hero, 'curse') ? 0.72 : 1.0;
+
+    if (skill.lightGain) {
+      this.state.light = Math.min(100, this.state.light + skill.lightGain);
+    }
+
+    if (skill.target === 'self') {
+      const p = this._getActorScreenPos('hero', hIdx, w, h);
+      if (skill.heal) {
+        hero.hp = Math.min(hero.maxHp, hero.hp + skill.heal);
+        this._spawnPopup(`+${skill.heal} SOIN`, p.x, p.y - 84, '#6cf27c');
+      }
+      if (skill.applyStatus) {
+        this._addStatus(hero, skill.applyStatus.id, skill.applyStatus.turns);
+      }
+      this._spawnVfx(skill.vfx || 'vfx_shield_block', p.x, p.y - 45, 1.0);
+      this.cb.onChronicle(`${hero.name} utilise ${skill.name} !`);
+    } else if (skill.target === 'ally') {
+      const ally = this.state.party[allyIdx] || hero;
+      const p = this._getActorScreenPos('hero', allyIdx, w, h);
+      if (skill.heal) {
+        const healAmt = ally.hp <= 0 ? Math.round(skill.heal * 0.7) : skill.heal;
+        ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+        this._spawnPopup(`+${healAmt} SOIN`, p.x, p.y - 84, '#6cf27c');
+      }
+      if (skill.cleanse) {
+        ally.statuses = ally.statuses.filter((s) => !['bleed', 'poison', 'curse'].includes(s.id));
+        this._spawnPopup('PURIFIÉ', p.x, p.y - 104, '#ffe694');
+      }
+      this._spawnVfx(skill.vfx || 'vfx_divine_pillar', p.x, p.y - 52, 1.15, true);
+      this.cb.onChronicle(`${hero.name} soigne ${ally.name} avec ${skill.name} !`);
+    } else if (skill.target === 'all_allies') {
+      this.state.party.forEach((ally, idx) => {
+        if (ally.hp <= 0) return;
+        const p = this._getActorScreenPos('hero', idx, w, h);
+        if (skill.heal) {
+          const crit = Math.random() < hero.crit;
+          const val = Math.round(skill.heal * (crit ? 1.35 : 1.0));
+          ally.hp = Math.min(ally.maxHp, ally.hp + val);
+          this._spawnPopup(`+${val} SOIN`, p.x, p.y - 84, '#6cf27c', crit);
+        }
+        if (skill.applyStatus) {
+          this._addStatus(ally, skill.applyStatus.id, skill.applyStatus.turns);
+          this._spawnPopup('+ATK', p.x, p.y - 102, '#ffd878');
+        }
+        this._spawnVfx(skill.vfx || 'vfx_divine_pillar', p.x, p.y - 55, 1.1, true);
+      });
+      this.cb.onChronicle(`${hero.name} invoque ${skill.name} sur le groupe !`);
+    } else {
+      // Enemy or All Enemies
+      const targets =
+        skill.target === 'all_enemies'
+          ? this.enemies.map((e, i) => ({ e, i })).filter((x) => x.e.hp > 0)
+          : [{ e: this.getSelectedEnemy(), i: this.selectedEnemyIdx }].filter((x) => x.e && x.e.hp > 0);
+
+      let logSummary = [];
+      for (const { e, i } of targets) {
+        const ep = this._getActorScreenPos('enemy', i, w, h);
+        const effDef = skill.pierce ? 0 : this._hasStatus(e, 'armor_break') ? e.def * 0.65 : e.def;
+        let critChance = hero.crit + (skill.critBonus || 0) + lightCritBonus;
+        if (skill.bleedBonusCrit && this._hasStatus(e, 'bleed')) critChance += skill.bleedBonusCrit;
+        const isCrit = Math.random() < critChance;
+
+        let raw = hero.atk * (skill.power || 1.0) * atkBuff * cursePen;
+        if (skill.detonateDots) {
+          const dotTurns = e.statuses
+            .filter((s) => s.id === 'poison' || s.id === 'bleed')
+            .reduce((acc, s) => acc + s.turns, 0);
+          raw += dotTurns * 14;
+        }
+        const variance = 0.9 + Math.random() * 0.2;
+        let dmg = Math.max(5, Math.round((raw - effDef * 0.55) * variance * (isCrit ? 1.55 : 1.0)));
+
+        e.hp = Math.max(0, e.hp - dmg);
+        e.anim.hurt = 1.0;
+
+        let sub = '';
+        if (skill.applyStatus && e.hp > 0) {
+          const resist = e.isBoss && skill.applyStatus.id === 'stun' ? 0.5 : 0;
+          if (Math.random() < skill.applyStatus.chance - resist) {
+            this._addStatus(e, skill.applyStatus.id, skill.applyStatus.turns);
+            sub = STATUS_LABELS[skill.applyStatus.id]?.name.toUpperCase() || '';
+          }
+        }
+
+        if (isCrit) {
+          audio.play('crit');
+          this._triggerShake(9, 0.26);
+        } else {
+          this._triggerShake(4, 0.14);
+        }
+
+        const addGlow = ['vfx_poison_cloud', 'vfx_shadow_vortex', 'vfx_shadow_tendrils', 'vfx_divine_pillar'].includes(skill.vfx);
+        this._spawnVfx(skill.vfx || 'vfx_slash', ep.x, ep.y - (e.isBoss ? 86 : 52), e.isBoss ? 1.45 : 1.05, addGlow);
+        this._spawnPopup(
+          isCrit ? `-${dmg} CRIT!` : `-${dmg}`,
+          ep.x,
+          ep.y - (e.isBoss ? 128 : 82),
+          isCrit ? '#ffbc42' : '#fff0d8',
+          isCrit,
+          sub
+        );
+
+        // Check Golgoth Phase 2 enrage
+        if (e.isBoss && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+          e.phase2 = true;
+          e.atk = Math.round(e.atk * 1.2);
+          this._addStatus(e, 'buff_atk', 99);
+          audio.play('boss');
+          this._triggerShake(11, 0.35);
+          this._spawnPopup('FUREUR DU DÉCHU !', ep.x, ep.y - 154, '#ff4b4b', true);
+        }
+
+        logSummary.push(`${e.name} (${dmg}${isCrit ? ' CRIT!' : ''})`);
+      }
+
+      if (skill.selfHeal) {
+        const hp = this._getActorScreenPos('hero', hIdx, w, h);
+        hero.hp = Math.min(hero.maxHp, hero.hp + skill.selfHeal);
+        this._spawnPopup(`+${skill.selfHeal} SOIN`, hp.x, hp.y - 80, '#6cf27c');
+      }
+      if (skill.minorPartyHeal) {
+        const injured = [...this.state.party].filter((a) => a.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (injured) {
+          const idx = this.state.party.indexOf(injured);
+          const ip = this._getActorScreenPos('hero', idx, w, h);
+          injured.hp = Math.min(injured.maxHp, injured.hp + skill.minorPartyHeal);
+          this._spawnPopup(`+${skill.minorPartyHeal}`, ip.x, ip.y - 82, '#6cf27c');
+        }
+      }
+
+      this.cb.onChronicle(`${hero.name} utilise ${skill.name} sur ${logSummary.join(', ')}.`);
+    }
+
+    this.actedIds.add(this.activeActor.uid);
+    this.cb.onHUDUpdate();
+
+    setTimeout(() => {
+      if (!this._checkVictoryOrDefeat()) {
+        this._advanceTurn();
+      }
+    }, 640);
+  }
+
+  useHeroGuard() {
+    if (this.busy || this.ended) return;
+    const hero = this.getActiveHero();
+    if (!hero) return;
+    this.busy = true;
+    this.pendingAllyAction = null;
+
+    const hIdx = this.activeActor.index;
+    const anim = this.heroAnims[hIdx];
+    anim.pose = 'guard';
+    anim.poseTimer = 0.6;
+    audio.play('guard');
+
+    this._addStatus(hero, 'guard', 2);
+    hero.ap = Math.min(hero.maxAp, hero.ap + 1);
+    const p = this._getActorScreenPos('hero', hIdx, this._lastW || 932, this._lastH || 430);
+    this._spawnVfx('vfx_shield_block', p.x, p.y - 50, 1.0);
+    this._spawnPopup('GARDE +1 AP', p.x, p.y - 84, '#6ec5ff');
+    this.cb.onChronicle(`${hero.name} se met en Garde (-45% dégâts, +1 AP).`);
+
+    this.actedIds.add(this.activeActor.uid);
+    this.cb.onHUDUpdate();
+    setTimeout(() => this._advanceTurn(), 540);
+  }
+
+  useCombatItem(itemId, allyIdx = null) {
+    if (this.busy || this.ended) return;
+    const hero = this.getActiveHero();
+    if (!hero) return;
+    if (!(this.state.inventory[itemId] > 0)) return;
+    const item = ITEMS[itemId];
+    if (!item || !item.usableCombat) return;
+
+    if ((itemId === 'bandage' || itemId === 'potion') && allyIdx === null) {
+      this.pendingAllyAction = { kind: 'item', data: item };
+      this.cb.onChronicle(`Touchez un héros pour appliquer ${item.name}.`);
+      this.cb.onHUDUpdate();
+      return;
+    }
+
+    this.pendingAllyAction = null;
+    this.busy = true;
+    this.state.inventory[itemId] -= 1;
+
+    const w = this._lastW || 932;
+    const h = this._lastH || 430;
+
+    if (itemId === 'torch') {
+      this.state.light = Math.min(100, this.state.light + 35);
+      audio.play('torch');
+      const p = this._getActorScreenPos('hero', this.activeActor.index, w, h);
+      this._spawnPopup('+35% LUMIÈRE', p.x, p.y - 88, '#ffb84d');
+      this.cb.onChronicle(`${hero.name} enflamme une Torche (+35% Lumière).`);
+    } else if (itemId === 'bandage') {
+      const ally = this.state.party[allyIdx] || hero;
+      ally.hp = Math.min(ally.maxHp, ally.hp + 22);
+      ally.statuses = ally.statuses.filter((s) => s.id !== 'bleed');
+      audio.play('heal');
+      const p = this._getActorScreenPos('hero', allyIdx, w, h);
+      this._spawnPopup('+22 PV', p.x, p.y - 84, '#6cf27c', false, 'SAIGNEMENT STOP');
+      this.cb.onChronicle(`${hero.name} panse ${ally.name} (+22 PV).`);
+    } else if (itemId === 'potion') {
+      const ally = this.state.party[allyIdx] || hero;
+      ally.hp = Math.min(ally.maxHp, ally.hp + 46);
+      ally.ap = Math.min(ally.maxAp, ally.ap + 1);
+      audio.play('heal');
+      const p = this._getActorScreenPos('hero', allyIdx, w, h);
+      this._spawnVfx('vfx_divine_pillar', p.x, p.y - 50, 1.05, true);
+      this._spawnPopup('+46 PV / +1 AP', p.x, p.y - 88, '#6cf27c');
+      this.cb.onChronicle(`${ally.name} boit un Élixir d’Alchimie !`);
+    } else if (itemId === 'holy_censer') {
+      this.state.light = Math.min(100, this.state.light + 20);
+      audio.play('heal');
+      this.state.party.forEach((ally, i) => {
+        if (ally.hp <= 0) return;
+        ally.hp = Math.min(ally.maxHp, ally.hp + 24);
+        const p = this._getActorScreenPos('hero', i, w, h);
+        this._spawnVfx('vfx_divine_pillar', p.x, p.y - 52, 1.0, true);
+        this._spawnPopup('+24 SOIN', p.x, p.y - 82, '#6cf27c');
+      });
+      this.cb.onChronicle(`${hero.name} brûle de l’Encens Sacré (+24 PV au groupe, +20% Lumière).`);
+    } else if (itemId === 'plague_bomb') {
+      audio.play('poison');
+      this._triggerShake(7, 0.22);
+      this.enemies.forEach((e, i) => {
+        if (e.hp <= 0) return;
+        e.hp = Math.max(0, e.hp - 26);
+        e.anim.hurt = 1.0;
+        this._addStatus(e, 'poison', 3);
+        const ep = this._getActorScreenPos('enemy', i, w, h);
+        this._spawnVfx('vfx_poison_cloud', ep.x, ep.y - 54, 1.25, true);
+        this._spawnPopup('-26', ep.x, ep.y - 88, '#72ef62', false, 'POISON');
+      });
+      this.cb.onChronicle(`${hero.name} lance une Bombe de Peste sur tous les ennemis !`);
+    }
+
+    this.actedIds.add(this.activeActor.uid);
+    this.cb.onHUDUpdate();
+    setTimeout(() => {
+      if (!this._checkVictoryOrDefeat()) {
+        this._advanceTurn();
+      }
+    }, 620);
+  }
+
+  attemptFlee() {
+    if (this.busy || this.ended) return;
+    if (this.enemies.some((e) => e.isBoss)) {
+      audio.play('boss');
+      this.cb.onChronicle('Impossible de fuir devant Golgoth le Déchu !');
+      return;
+    }
+    audio.play('step');
+    this.ended = true;
+    this.cb.onCombatEnd({ outcome: 'flee' });
+  }
+
+  handleAllyPortraitTap(idx) {
+    if (!this.pendingAllyAction) return false;
+    const action = this.pendingAllyAction;
+    if (action.kind === 'skill') {
+      this.useHeroSkill(action.data.id, idx);
+    } else if (action.kind === 'item') {
+      this.useCombatItem(action.data.id, idx);
+    }
+    return true;
+  }
+
+  handleCanvasTap(sx, sy, w, h) {
+    if (this.ended) return;
+    // Allow tapping any alive enemy to switch target
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      const p = this._getActorScreenPos('enemy', i, w, h);
+      const rad = e.isBoss ? 82 : 54;
+      if (Math.hypot(sx - p.x, sy - (p.y - rad * 0.65)) < rad) {
+        this.selectedEnemyIdx = i;
+        audio.play('click');
+        this.cb.onHUDUpdate();
+        return;
+      }
+    }
+    // Also allow tapping ally sprite directly if pending ally heal
+    if (this.pendingAllyAction) {
+      for (let i = 0; i < this.state.party.length; i++) {
+        const p = this._getActorScreenPos('hero', i, w, h);
+        if (Math.hypot(sx - p.x, sy - (p.y - 46)) < 44) {
+          this.handleAllyPortraitTap(i);
+          return;
+        }
+      }
+    }
+  }
+
+  _executeEnemyTurn(actor) {
+    if (this.ended) return;
+    const enemy = actor.ref;
+    const move = enemy.nextMove || this._pickEnemyMove(enemy);
+    const aliveHeroes = this.state.party.map((h, i) => ({ h, i })).filter((x) => x.h.hp > 0);
+    if (aliveHeroes.length === 0) {
+      this._checkVictoryOrDefeat();
+      return;
+    }
+
+    enemy.anim.lunge = 1.0;
+    enemy.anim.pose = 'atk';
+    enemy.anim.poseTimer = 0.55;
+    audio.play(move.sfx || 'slash');
+
+    const w = this._lastW || 932;
+    const h = this._lastH || 430;
+
+    // Darkness increases enemy damage!
+    const darkMult = this.state.light < 25 ? 1.25 : this.state.light < 60 ? 1.1 : 1.0;
+    const curseMult = this._hasStatus(enemy, 'curse') ? 0.7 : 1.0;
+
+    let targets;
+    if (move.aoe) {
+      targets = aliveHeroes;
+    } else {
+      // Guarding heroes (Aldric) draw aggro 70% of the time!
+      const guards = aliveHeroes.filter((x) => this._hasStatus(x.h, 'guard'));
+      if (guards.length > 0 && Math.random() < 0.72) {
+        targets = [guards[0]];
+      } else {
+        targets = [aliveHeroes[Math.floor(Math.random() * aliveHeroes.length)]];
+      }
+    }
+
+    if (move.lightDrain) {
+      this.state.light = Math.max(0, this.state.light - move.lightDrain);
+    }
+
+    const hitLogs = [];
+    for (const { h: hero, i } of targets) {
+      const hpPos = this._getActorScreenPos('hero', i, w, h);
+      const guarding = this._hasStatus(hero, 'guard');
+      const broken = this._hasStatus(hero, 'armor_break');
+      const effDef = broken ? hero.def * 0.6 : hero.def;
+      const isCrit = Math.random() < (this.state.light < 25 ? 0.18 : 0.08);
+
+      let dmg = Math.max(
+        4,
+        Math.round((enemy.atk * move.power * darkMult * curseMult - effDef * 0.5) * (0.9 + Math.random() * 0.2) * (isCrit ? 1.45 : 1.0))
+      );
+      if (guarding) dmg = Math.max(2, Math.round(dmg * 0.55));
+
+      hero.hp = Math.max(0, hero.hp - dmg);
+      this.heroAnims[i].hurt = 1.0;
+
+      let sub = guarding ? 'PARÉ' : '';
+      if (move.status && hero.hp > 0 && Math.random() < move.status.chance) {
+        this._addStatus(hero, move.status.id, move.status.turns);
+        sub = STATUS_LABELS[move.status.id]?.name.toUpperCase() || sub;
+      }
+
+      this._triggerShake(isCrit ? 8 : 5, 0.2);
+      const addGlow = ['vfx_poison_cloud', 'vfx_shadow_vortex', 'vfx_shadow_tendrils'].includes(move.vfx);
+      this._spawnVfx(guarding ? 'vfx_shield_block' : (move.vfx || 'vfx_slash'), hpPos.x, hpPos.y - 46, 0.95, addGlow);
+      this._spawnPopup(
+        isCrit ? `-${dmg} CRIT!` : `-${dmg}`,
+        hpPos.x,
+        hpPos.y - 84,
+        isCrit ? '#ff5944' : '#ffb9a6',
+        isCrit,
+        sub
+      );
+      hitLogs.push(`${hero.name} (-${dmg})`);
+    }
+
+    // Telegraph next move for strategic play
+    enemy.nextMove = this._pickEnemyMove(enemy);
+
+    this.cb.onChronicle(`${enemy.name} lance ${move.name} sur ${hitLogs.join(', ')} !`);
+    this.actedIds.add(actor.uid);
+    this.cb.onHUDUpdate();
+
+    setTimeout(() => {
+      if (!this._checkVictoryOrDefeat()) {
+        this._advanceTurn();
+      }
+    }, 760);
+  }
+
+  _checkVictoryOrDefeat() {
+    if (this.ended) return true;
+    const enemiesAlive = this.enemies.some((e) => e.hp > 0);
+    const heroesAlive = this.state.party.some((h) => h.hp > 0);
+
+    if (!enemiesAlive) {
+      this.ended = true;
+      audio.play('victory');
+      const totalShards =
+        (this.encounter.rewardShards || 0) +
+        Math.round(
+          this.enemies.reduce((s, e) => s + e.shards, 0) * (this.state.light < 25 ? 1.5 : this.state.light < 60 ? 1.2 : 1.0)
+        );
+      setTimeout(() => {
+        this.cb.onCombatEnd({ outcome: 'victory', shards: totalShards });
+      }, 650);
+      return true;
+    }
+
+    if (!heroesAlive) {
+      this.ended = true;
+      audio.play('boss');
+      setTimeout(() => {
+        this.cb.onCombatEnd({ outcome: 'defeat' });
+      }, 750);
+      return true;
+    }
+    return false;
+  }
+
+  update(dt) {
+    this.time += dt;
+    if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+
+    for (const a of this.heroAnims) {
+      a.lunge = Math.max(0, a.lunge - dt * 3.4);
+      a.hurt = Math.max(0, a.hurt - dt * 3.2);
+      if (a.poseTimer > 0) {
+        a.poseTimer -= dt;
+        if (a.poseTimer <= 0) a.pose = 'idle';
+      }
+    }
+    for (const e of this.enemies) {
+      e.anim.lunge = Math.max(0, e.anim.lunge - dt * 3.2);
+      e.anim.hurt = Math.max(0, e.anim.hurt - dt * 3.2);
+      if (e.anim.poseTimer > 0) {
+        e.anim.poseTimer -= dt;
+        if (e.anim.poseTimer <= 0) e.anim.pose = 'idle';
+      }
+    }
+
+    for (const v of this.vfxList) v.life -= dt;
+    this.vfxList = this.vfxList.filter((v) => v.life > 0);
+
+    for (const p of this.popups) {
+      p.life -= dt;
+      p.y -= 28 * dt;
+    }
+    this.popups = this.popups.filter((p) => p.life > 0);
+
+    for (const em of this.embers) {
+      em.x += em.vx * dt;
+      em.y += em.vy * dt;
+      if (em.x < -10) em.x = (this._lastW || 932) + 10;
+      if (em.y < -10) em.y = (this._lastH || 430) * 0.78;
+    }
+  }
+
+  render(ctx, w, h) {
+    this._lastW = w;
+    this._lastH = h;
+    ctx.save();
+
+    // Camera screen shake
+    if (this.shakeTime > 0) {
+      const mag = this.shakeMag * (this.shakeTime / 0.25);
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 1.4);
+    }
+
+    this._renderArenaBackdrop(ctx, w, h);
+
+    // Render 4 Heroes on Left
+    const activeHeroIdx = this.activeActor && this.activeActor.side === 'hero' ? this.activeActor.index : -1;
+    this.state.party.forEach((hero, i) => {
+      const pos = this._getActorScreenPos('hero', i, w, h);
+      const anim = this.heroAnims[i];
+      const breathe = hero.hp > 0 ? Math.sin(this.time * 3.2 + i * 1.1) * 2.2 : 0;
+      const lungeX = anim.lunge * 26;
+      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 28) * 6 : 0;
+      const x = pos.x + lungeX + hurtX;
+      const y = pos.y;
+
+      // Active hero radiant golden ring on floor
+      if (i === activeHeroIdx && hero.hp > 0) {
+        const pulse = 0.8 + Math.sin(this.time * 6) * 0.2;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 212, 118, ${pulse})`;
+        ctx.fillStyle = 'rgba(255, 195, 92, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 4, 34, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.52)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 4, 28, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const spriteKey = anim.pose === 'atk' ? hero.combatAtk : anim.pose === 'guard' ? hero.combatGuard : hero.combatIdle;
+      const sp = getSprite(spriteKey);
+      if (sp) {
+        ctx.save();
+        if (hero.hp <= 0) ctx.globalAlpha = 0.28;
+        if (anim.hurt > 0.35) ctx.filter = 'brightness(1.8) saturate(1.4)';
+        const scale = Math.min(1.02, h / 420) * (hero.id === 'knight' ? 1.04 : 0.96);
+        const dw = sp.width * scale;
+        const dh = sp.height * scale;
+        ctx.drawImage(sp, x - dw * 0.5, y - dh + 10 + breathe, dw, dh);
+        ctx.restore();
+      }
+
+      // Ground HP/AP micro-bars under hero feet (just like IMG_7068.png!)
+      if (hero.hp > 0) {
+        this._drawUnitBars(ctx, x, y + 14, 52, hero.hp / hero.maxHp, hero.ap / hero.maxAp, hero.statuses, false);
+      }
+    });
+
+    // Render Enemies on Right (back-to-front so boss stands tall)
+    const enemyDrawOrder = this.enemies.map((e, i) => ({ e, i })).sort((a, b) => (a.e.isBoss ? -1 : 1));
+    for (const { e, i } of enemyDrawOrder) {
+      if (e.hp <= 0) continue;
+      const pos = this._getActorScreenPos('enemy', i, w, h);
+      const anim = e.anim;
+      const breathe = Math.sin(this.time * 2.7 + i * 1.6) * (e.isBoss ? 3.5 : 2.2);
+      const lungeX = -anim.lunge * 30;
+      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 30) * 7 : 0;
+      const x = pos.x + lungeX + hurtX;
+      const y = pos.y;
+      const isSelected = i === this.selectedEnemyIdx;
+
+      // Target reticle or ground shadow
+      if (isSelected) {
+        const pulse = 0.8 + Math.sin(this.time * 7) * 0.2;
+        ctx.save();
+        ctx.strokeStyle = `rgba(245, 86, 68, ${pulse})`;
+        ctx.fillStyle = 'rgba(215, 45, 40, 0.2)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 5, e.isBoss ? 64 : 38, e.isBoss ? 18 : 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 5, e.isBoss ? 58 : 32, e.isBoss ? 15 : 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const sp = getSprite(anim.pose === 'atk' ? e.spriteAtk : e.spriteIdle);
+      if (sp) {
+        ctx.save();
+        if (anim.hurt > 0.35) ctx.filter = 'brightness(1.9) saturate(1.5)';
+        const baseScale = Math.min(1.0, h / 430);
+        // Normalize sprite heights nicely while keeping Golgoth monumental
+        const targetH = e.isBoss ? h * 0.56 : e.isElite ? h * 0.38 : h * 0.31;
+        const scale = (targetH / sp.height) * (baseScale / 0.96);
+        const dw = sp.width * scale;
+        const dh = sp.height * scale;
+        ctx.drawImage(sp, x - dw * 0.5, y - dh + 12 + breathe, dw, dh);
+        ctx.restore();
+      }
+
+      this._drawUnitBars(ctx, x, y + 14, e.isBoss ? 86 : 54, e.hp / e.maxHp, null, e.statuses, true);
+    }
+
+    // Sprite VFX overlays
+    for (const v of this.vfxList) {
+      const sp = getSprite(v.sprite);
+      if (!sp) continue;
+      const t = v.life / v.maxLife;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.45);
+      if (v.additive) ctx.globalCompositeOperation = 'lighter';
+      const sc = v.scale * (0.9 + (1 - t) * 0.35);
+      const dw = sp.width * sc;
+      const dh = sp.height * sc;
+      ctx.drawImage(sp, v.x - dw * 0.5, v.y - dh * 0.5, dw, dh);
+      ctx.restore();
+    }
+
+    // Floating Damage & Crit Popups (bold gothic style matching IMG_7068.png `-48 CRIT!`)
+    for (const p of this.popups) {
+      const alpha = Math.min(1, (p.life / p.maxLife) * 1.6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = 'center';
+      ctx.font = p.isCrit ? '900 26px Cinzel, serif' : '800 18px Cinzel, serif';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#120808';
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+
+      if (p.subtext) {
+        ctx.font = '700 10px Inter, sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeText(p.subtext, p.x, p.y + 15);
+        ctx.fillStyle = '#f5d7b0';
+        ctx.fillText(p.subtext, p.x, p.y + 15);
+      }
+      ctx.restore();
+    }
+
+    // Floating crimson embers
+    for (const em of this.embers) {
+      ctx.fillStyle = `rgba(255, 138, 58, ${em.a})`;
+      ctx.beginPath();
+      ctx.arc(em.x, em.y, em.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  _drawUnitBars(ctx, cx, y, barW, hpRatio, apRatio, statuses, isEnemy) {
+    const x = cx - barW * 0.5;
+    // HP Bar
+    ctx.fillStyle = '#0c0809';
+    ctx.fillRect(x - 1, y - 1, barW + 2, 7);
+    ctx.fillStyle = isEnemy ? '#c92a2a' : '#c62e29';
+    ctx.fillRect(x, y, Math.max(0, barW * hpRatio), 5);
+    ctx.strokeStyle = '#5a4536';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 1, y - 1, barW + 2, 7);
+
+    // AP Bar for heroes
+    if (apRatio !== null) {
+      ctx.fillStyle = '#0a090c';
+      ctx.fillRect(x - 1, y + 7, barW + 2, 4);
+      ctx.fillStyle = '#389ee0';
+      ctx.fillRect(x, y + 8, Math.max(0, barW * apRatio), 2.5);
+    }
+
+    // Status pills underneath
+    if (statuses.length > 0) {
+      const sy = apRatio !== null ? y + 14 : y + 9;
+      statuses.slice(0, 4).forEach((st, idx) => {
+        const meta = STATUS_LABELS[st.id] || { short: '?', color: '#666' };
+        const px = x + idx * 13;
+        ctx.fillStyle = meta.color;
+        ctx.fillRect(px, sy, 11, 11);
+        ctx.strokeStyle = '#000';
+        ctx.strokeRect(px, sy, 11, 11);
+        ctx.fillStyle = '#fff';
+        ctx.font = '800 8px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(meta.short, px + 5.5, sy + 8.5);
+      });
+    }
+  }
+
+  _renderArenaBackdrop(ctx, w, h) {
+    const floorTop = h * 0.56;
+
+    // 1. Dramatic Twilight Gothic Sky (matching IMG_7068.png crimson sky!)
+    const sky = ctx.createLinearGradient(0, 0, 0, floorTop);
+    if (this.theme === 'cemetery') {
+      sky.addColorStop(0, '#121821');
+      sky.addColorStop(0.55, '#2b2430');
+      sky.addColorStop(1, '#3a1f24');
+    } else if (this.theme === 'street' || this.theme === 'plaza') {
+      sky.addColorStop(0, '#1c1015');
+      sky.addColorStop(0.55, '#471e1e');
+      sky.addColorStop(1, '#261416');
+    } else {
+      // Cathedral crimson dusk
+      sky.addColorStop(0, '#1e0b0f');
+      sky.addColorStop(0.5, '#64211f');
+      sky.addColorStop(1, '#2f1414');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, floorTop + 10);
+
+    // 2. Distant gothic ruined silhouettes
+    ctx.fillStyle = '#181115';
+    ctx.beginPath();
+    ctx.moveTo(0, floorTop);
+    ctx.lineTo(0, floorTop * 0.25);
+    ctx.lineTo(w * 0.14, floorTop * 0.12);
+    ctx.lineTo(w * 0.24, floorTop * 0.38);
+    ctx.lineTo(w * 0.36, floorTop * 0.26);
+    ctx.lineTo(w * 0.44, floorTop * 0.48);
+    ctx.lineTo(w * 0.56, floorTop * 0.45);
+    ctx.lineTo(w * 0.68, floorTop * 0.22);
+    ctx.lineTo(w * 0.82, floorTop * 0.34);
+    ctx.lineTo(w * 0.92, floorTop * 0.15);
+    ctx.lineTo(w, floorTop * 0.28);
+    ctx.lineTo(w, floorTop);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Stone perspective arena floor
+    const floorGrad = ctx.createLinearGradient(0, floorTop, 0, h);
+    floorGrad.addColorStop(0, '#2a2220');
+    floorGrad.addColorStop(0.45, '#3b312d');
+    floorGrad.addColorStop(1, '#181312');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, floorTop, w, h - floorTop);
+
+    // Perspective stone flagstones
+    ctx.strokeStyle = 'rgba(12, 9, 9, 0.55)';
+    ctx.lineWidth = 1.2;
+    for (let r = 0; r < 5; r++) {
+      const ry = floorTop + (r * r * 6) + r * 12;
+      ctx.beginPath();
+      ctx.moveTo(0, ry);
+      ctx.lineTo(w, ry);
+      ctx.stroke();
+    }
+    for (let c = -5; c <= 5; c++) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + c * 62, floorTop);
+      ctx.lineTo(w * 0.5 + c * 145, h);
+      ctx.stroke();
+    }
+
+    // 4. Layered extracted Gothic Props per theme!
+    const drawProp = (name, x, y, scale, alpha = 1) => {
+      const sp = getSprite(name);
+      if (!sp) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const dw = sp.width * scale;
+      const dh = sp.height * scale;
+      ctx.drawImage(sp, x - dw * 0.5, y - dh, dw, dh);
+      ctx.restore();
+    };
+
+    const s = Math.min(1.15, h / 390);
+    if (this.theme === 'cemetery') {
+      drawProp('combat_fence', w * 0.2, floorTop + 8, s * 1.1, 0.85);
+      drawProp('combat_fence', w * 0.8, floorTop + 8, s * 1.1, 0.85);
+      drawProp('combat_gravestones', w * 0.34, floorTop + 14, s * 0.8, 0.9);
+      drawProp('combat_gravestones', w * 0.68, floorTop + 14, s * 0.8, 0.9);
+      drawProp('combat_altar', w * 0.5, floorTop + 16, s * 1.05, 0.95);
+      drawProp('combat_brazier_1', w * 0.12, floorTop + 26, s * 0.9, 0.95);
+      drawProp('combat_brazier_2', w * 0.88, floorTop + 26, s * 0.9, 0.95);
+    } else if (this.theme === 'street' || this.theme === 'plaza') {
+      drawProp('arch_shopfront', w * 0.16, floorTop + 12, s * 1.25, 0.82);
+      drawProp('combat_arch', w * 0.5, floorTop + 10, s * 1.5, 0.85);
+      drawProp('arch_ruin_corner', w * 0.84, floorTop + 14, s * 1.25, 0.82);
+      drawProp('prop_lamp_post', w * 0.3, floorTop + 14, s * 1.0, 0.92);
+      drawProp('prop_lamp_post', w * 0.72, floorTop + 14, s * 1.0, 0.92);
+      drawProp('combat_brazier_2', w * 0.5, floorTop + 20, s * 0.8, 0.95);
+    } else {
+      // Iconic Gothic Cathedral Ruin (matching IMG_7068.png!)
+      drawProp('combat_stained_glass', w * 0.13, floorTop + 6, s * 1.48, 0.92);
+      drawProp('combat_pillar', w * 0.26, floorTop + 10, s * 1.32, 0.9);
+      drawProp('combat_gargoyle_l', w * 0.34, floorTop - 44 * s, s * 1.15, 0.9);
+      drawProp('combat_arch', w * 0.5, floorTop + 8, s * 1.65, 0.92);
+      drawProp('combat_altar', w * 0.49, floorTop + 18, s * 1.05, 0.96);
+      drawProp('combat_gargoyle_r', w * 0.66, floorTop - 44 * s, s * 1.15, 0.9);
+      drawProp('combat_pillar', w * 0.78, floorTop + 10, s * 1.32, 0.9);
+      drawProp('combat_chains', w * 0.58, floorTop * 0.45, s * 0.95, 0.75);
+      drawProp('combat_brazier_1', w * 0.06, floorTop + 26, s * 0.9, 0.95);
+      drawProp('combat_brazier_1', w * 0.94, floorTop + 26, s * 0.9, 0.95);
+    }
+
+    // 5. Warm firelight flicker glow & dark vignette
+    const flick = 0.9 + Math.sin(this.time * 9) * 0.1;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const warm = ctx.createRadialGradient(w * 0.5, floorTop, 20, w * 0.5, floorTop, w * 0.48 * flick);
+    warm.addColorStop(0, 'rgba(255, 136, 54, 0.16)');
+    warm.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+
+    const edgeVig = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.25, w * 0.5, h * 0.45, w * 0.65);
+    edgeVig.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeVig.addColorStop(1, 'rgba(6, 4, 5, 0.62)');
+    ctx.fillStyle = edgeVig;
+    ctx.fillRect(0, 0, w, h);
+  }
+}

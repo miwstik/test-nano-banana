@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cendres" />
+  <meta name="theme-color" content="#0d0a0c" />
+  <meta name="description" content="Quartier des Cendres — RPG tactique gothique sombre optimisé pour iPhone en mode paysage." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <title>Quartier des Cendres</title>
+</head>
+<body>
+  <!-- Portrait Orientation Lock Screen (Landscape-only iPhone PWA) -->
+  <div id="rotate-overlay" class="rotate-overlay" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-phone-icon" aria-hidden="true">
+        <div class="phone-frame">
+          <div class="phone-island"></div>
+        </div>
+      </div>
+      <h1 class="rotate-title">MODE PAYSAGE REQUIS</h1>
+      <p class="rotate-desc">Tournez votre iPhone à l'horizontale pour entrer dans le Quartier des Cendres.</p>
+    </div>
+  </div>
+
+  <!-- Main Landscape Game Shell -->
+  <main id="app" class="game-shell">
+    <!-- Title / Splash Screen -->
+    <section id="screen-title" class="screen screen-title active">
+      <div class="title-bg"></div>
+      <div class="title-embers" aria-hidden="true"></div>
+      <div class="title-content">
+        <div class="title-crest">
+          <img src="./sprites/portrait_knight.png" alt="Chevalier" class="crest-portrait" />
+          <img src="./sprites/portrait_hunter.png" alt="Chasseur" class="crest-portrait" />
+          <img src="./sprites/portrait_plague.png" alt="Médecin" class="crest-portrait" />
+          <img src="./sprites/portrait_nun.png" alt="Vestale" class="crest-portrait" />
+        </div>
+        <h1 class="title-logo">QUARTIER DES CENDRES</h1>
+        <p class="title-subtitle">Les Cendres du Crépuscule</p>
+        <div class="title-actions">
+          <button id="btn-continue" class="gothic-btn gothic-btn-primary hidden" type="button">CONTINUER L'EXPÉDITION</button>
+          <button id="btn-new-game" class="gothic-btn gothic-btn-gold" type="button">NOUVELLE EXPÉDITION</button>
+          <button id="btn-nightmare" class="gothic-btn gothic-btn-crimson hidden" type="button">MODE CAUCHEMAR (NG+)</button>
+        </div>
+        <p id="title-hint" class="title-hint">Optimisé iPhone Paysage • Appuyez sur la carte pour avancer et interagir</p>
+      </div>
+    </section>
+
+    <!-- Primary Game Viewport (Canvas + HUD overlays) -->
+    <section id="screen-game" class="screen screen-game">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Exploration Top HUD -->
+      <header id="hud-explore-top" class="hud-top hud-explore-top">
+        <div class="resource-panel">
+          <div class="light-row">
+            <img src="./sprites/icon_torch.png" alt="Lumière" class="res-torch-icon" />
+            <div class="light-info">
+              <div class="light-label-row">
+                <span class="res-label">LUMIÈRE :</span>
+                <span id="ui-light-val" class="res-value gold">82%</span>
+              </div>
+              <div class="light-bar-track">
+                <div id="ui-light-fill" class="light-bar-fill" style="width: 82%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="sub-res-row">
+            <span class="sub-res"><span class="res-dot ration-dot"></span>RATIONS : <strong id="ui-rations-val">10</strong></span>
+            <span class="sub-res"><span class="res-dot shard-dot"></span>ÉCLATS : <strong id="ui-shards-val">180</strong></span>
+          </div>
+        </div>
+
+        <div class="zone-banner">
+          <div class="zone-banner-inner">
+            <span id="ui-zone-name">QUARTIER DES CENDRES - RUE BASSE</span>
+          </div>
+        </div>
+
+        <div class="top-right-group">
+          <button id="btn-audio-toggle" class="icon-pill-btn" type="button" aria-label="Audio">🔊</button>
+          <button id="btn-minimap" class="minimap-box" type="button" aria-label="Ouvrir la carte">
+            <canvas id="minimap-canvas" width="128" height="72"></canvas>
+            <span class="minimap-label">CARTE</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Exploration Floating Interaction Pill -->
+      <button id="btn-context-action" class="context-action-pill hidden" type="button">
+        <span class="context-dot"></span>
+        <span id="ui-context-text">PARLER : Marchand d'Ombres</span>
+      </button>
+
+      <!-- Combat Top Turn Order HUD -->
+      <header id="hud-combat-top" class="hud-top hud-combat-top hidden">
+        <div class="turn-order-frame">
+          <div id="ui-turn-left" class="turn-slots"></div>
+          <div class="turn-badge">
+            <span class="turn-badge-lbl">TOUR</span>
+            <span id="ui-turn-num" class="turn-badge-num">1</span>
+          </div>
+          <div id="ui-turn-right" class="turn-slots"></div>
+        </div>
+        <button id="btn-audio-combat" class="icon-pill-btn combat-audio-btn" type="button" aria-label="Audio">🔊</button>
+      </header>
+
+      <!-- Bottom Unified Gothic Dock -->
+      <footer class="hud-bottom-dock">
+        <div class="hud-bottom-row">
+          <!-- Party 4 Portraits (shared across Explore & Combat) -->
+          <div id="ui-party-portraits" class="party-portraits"></div>
+
+          <!-- Exploration Controls Center + Right -->
+          <div id="hud-explore-bottom" class="explore-bottom-panels">
+            <div class="explore-menu-col">
+              <button class="menu-tab-btn" data-modal="map" type="button">CARTE</button>
+              <button class="menu-tab-btn" data-modal="inventory" type="button">INVENTAIRE</button>
+              <button class="menu-tab-btn" data-modal="camp" type="button">CAMPEMENT</button>
+              <button class="menu-tab-btn" data-modal="journal" type="button">CARNET</button>
+            </div>
+            <div id="ui-quick-slots" class="quick-slots-grid"></div>
+            <div class="objectives-panel">
+              <div class="panel-heading">OBJECTIFS</div>
+              <ul id="ui-objectives-list" class="objectives-list"></ul>
+            </div>
+          </div>
+
+          <!-- Combat Controls Center + Right -->
+          <div id="hud-combat-bottom" class="combat-bottom-panels hidden">
+            <div class="combat-actions-col">
+              <button class="combat-cat-btn" data-combat-tab="attack" type="button">ATTAQUER</button>
+              <button class="combat-cat-btn active" data-combat-tab="skills" type="button">COMPÉTENCES</button>
+              <button class="combat-cat-btn" data-combat-tab="items" type="button">OBJETS</button>
+              <button class="combat-cat-btn" data-combat-tab="guard" type="button">GARDE</button>
+              <button class="combat-cat-btn" data-combat-tab="flee" type="button">FUIR</button>
+            </div>
+            <div id="ui-combat-list" class="combat-skill-list"></div>
+            <div id="ui-target-panel" class="target-info-panel">
+              <div class="target-header">
+                <span id="ui-target-name" class="target-name">CIBLE</span>
+                <span id="ui-target-hp" class="target-hp-text">0 / 0</span>
+              </div>
+              <div class="target-hp-track">
+                <div id="ui-target-hp-fill" class="target-hp-fill"></div>
+              </div>
+              <div id="ui-target-statuses" class="target-statuses"></div>
+              <div id="ui-target-intent" class="target-intent"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Chronicle Ticker -->
+        <div class="chronicle-bar">
+          <span id="ui-chronicle-text">Le groupe progresse dans les ruelles embrumées du Quartier des Cendres.</span>
+        </div>
+      </footer>
+
+      <!-- Modal Overlay (Merchant, Map, Inventory, Camp, Journal, Hero Inspect, Victory/Defeat) -->
+      <div id="modal-backdrop" class="modal-backdrop hidden">
+        <div id="modal-box" class="modal-box">
+          <div class="modal-header">
+            <h2 id="modal-title" class="modal-title">TITRE</h2>
+            <button id="modal-close" class="modal-close-btn" type="button" aria-label="Fermer">✕</button>
+          </div>
+          <div id="modal-body" class="modal-body"></div>
+        </div>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast-banner" class="toast-banner hidden"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
