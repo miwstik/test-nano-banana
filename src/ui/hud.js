@@ -5,7 +5,7 @@ import { ZONE_ORDER, ZONES } from '../data/zones.js';
 import { audio } from '../engine/audio.js';
 import { getObjectives, saveGameState } from '../state/gameState.js';
 
-const QUICK_SLOT_ORDER = ['key_iron', 'key_cathedral', 'torch', 'bandage', 'potion', 'holy_censer', 'plague_bomb'];
+const QUICK_SLOT_ORDER = ['torch', 'bandage', 'potion', 'holy_censer'];
 
 export class HUDController {
   constructor(app) {
@@ -214,6 +214,14 @@ export class HUDController {
     this.els.rationsVal.textContent = s.rations;
     this.els.shardsVal.textContent = s.shards;
     this.els.zoneName.textContent = zone ? zone.name : 'QUARTIER DES CENDRES';
+
+    const keyCount = (s.inventory.key_iron || 0) + (s.inventory.key_cathedral || 0);
+    const keyBadge = document.getElementById('ui-keys-badge');
+    const keyVal = document.getElementById('ui-keys-val');
+    if (keyBadge && keyVal) {
+      keyBadge.classList.toggle('hidden', keyCount <= 0);
+      keyVal.textContent = keyCount;
+    }
   }
 
   renderPartyPortraits() {
@@ -267,27 +275,23 @@ export class HUDController {
     const s = this.app.state;
     this.els.quickSlots.innerHTML = '';
 
-    // Build up to 8 visible quick slots (matching 4x2 grid in IMG_7067.png!)
-    const present = QUICK_SLOT_ORDER.filter((id) => (s.inventory[id] || 0) > 0);
-    for (let i = 0; i < 8; i++) {
-      const id = present[i];
+    // 4 big 2x2 tactile quick-use consumable slots (Torch, Bandage, Elixir, Censer)
+    QUICK_SLOT_ORDER.forEach((id) => {
+      const item = ITEMS[id];
+      const qty = s.inventory[id] || 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'quick-slot' + (id ? '' : ' empty');
-      if (id) {
-        const item = ITEMS[id];
-        const qty = s.inventory[id];
-        btn.title = item.name;
-        btn.innerHTML = `
-          <img src="./sprites/${item.icon}.png" alt="${item.name}" />
-          <span class="quick-slot-qty">${qty > 1 ? '+' + qty : '1'}</span>
-        `;
-        btn.addEventListener('click', () => {
-          this.useExploreItem(id);
-        });
+      btn.className = 'quick-slot' + (qty > 0 ? '' : ' empty');
+      btn.title = item.name;
+      btn.innerHTML = `
+        <img src="./sprites/${item.icon}.png" alt="${item.name}" />
+        <span class="quick-slot-qty">${qty > 0 ? 'x' + qty : '0'}</span>
+      `;
+      if (qty > 0) {
+        btn.addEventListener('click', () => this.useExploreItem(id));
       }
       this.els.quickSlots.appendChild(btn);
-    }
+    });
   }
 
   renderObjectives() {

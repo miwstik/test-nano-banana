@@ -445,6 +445,12 @@ export class ExploreEngine {
       }
     }
 
+    // 2b. Continuous weathered stone perimeter parapet along the upper NW & NE city edges
+    // so facades, iron gates, and fences connect into one solid architectural boundary (no floating cutouts!)
+    if (zone.perimeterWalls) {
+      this._renderIsoPerimeterWalls(ctx, zone);
+    }
+
     // 3. Glowing green tap-to-move dashed path & target diamond
     if (this.path.length > 0) {
       ctx.save();
@@ -478,7 +484,7 @@ export class ExploreEngine {
       ctx.restore();
     }
 
-    // 4. Exit floor beacons
+    // 4. Exit floor beacons (subtle glowing diamond + clean badge placed slightly toward street center)
     const activeEntities = this.getActiveEntities();
     for (const ent of activeEntities) {
       if (ent.type === 'exit') {
@@ -490,20 +496,20 @@ export class ExploreEngine {
         ctx.fillStyle = locked ? 'rgba(180, 42, 42, 0.24)' : 'rgba(225, 175, 92, 0.24)';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(ep.x, ep.y - 19);
-        ctx.lineTo(ep.x + 38, ep.y);
-        ctx.lineTo(ep.x, ep.y + 19);
-        ctx.lineTo(ep.x - 38, ep.y);
+        ctx.moveTo(ep.x, ep.y - 18);
+        ctx.lineTo(ep.x + 36, ep.y);
+        ctx.lineTo(ep.x, ep.y + 18);
+        ctx.lineTo(ep.x - 36, ep.y);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        ctx.font = '700 13px Cinzel, serif';
+        ctx.font = '700 12px Cinzel, serif';
         ctx.textAlign = 'center';
         ctx.shadowColor = '#000';
         ctx.shadowBlur = 5;
         ctx.fillStyle = locked ? '#ff9b8a' : '#ffe6b0';
-        ctx.fillText(locked ? '🔒 SCELLÉ' : ent.name.toUpperCase(), ep.x, ep.y - 25);
+        ctx.fillText(locked ? '🔒 SCELLÉ' : ent.name.toUpperCase(), ep.x, ep.y + 30);
         ctx.restore();
       }
     }
@@ -521,7 +527,8 @@ export class ExploreEngine {
         sx: p.x,
         sy: p.y,
         scale: pr.scale || 1,
-        shadow: pr.shadow || 0.75,
+        flipX: !!pr.flipX,
+        shadow: pr.shadow === undefined ? 0.65 : pr.shadow,
       });
       if (pr.light) {
         lightSources.push({ x: p.x, y: p.y - 48, radius: 155, color: '255, 168, 76' });
@@ -540,6 +547,8 @@ export class ExploreEngine {
         sx: p.x,
         sy: p.y,
         scale: ent.scale || 0.9,
+        flipX: false,
+        shadow: 0.7,
       });
       if (ent.light) {
         lightSources.push({ x: p.x, y: p.y - 32, radius: 160, color: '255, 178, 88' });
@@ -581,10 +590,10 @@ export class ExploreEngine {
     });
 
     drawList.sort((a, b) => a.depth - b.depth);
+    const floatingLabels = [];
 
     for (const item of drawList) {
       if (item.kind === 'hero') {
-        // Ground contact shadow
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         ctx.beginPath();
         ctx.ellipse(item.sx, item.sy + 3, 22, 9, 0, 0, Math.PI * 2);
@@ -603,14 +612,12 @@ export class ExploreEngine {
         const fIdx = Math.floor(this.time * 4.5 + item.sx);
         drawAnimFrame(ctx, item.animCharId, 'idle', fIdx, item.sx, item.sy + 5, targetH, true);
 
-        ctx.save();
-        ctx.fillStyle = isBoss ? '#ff4f4f' : '#f49052';
-        ctx.font = '700 13px Cinzel, serif';
-        ctx.textAlign = 'center';
-        ctx.shadowColor = '#000';
-        ctx.shadowBlur = 5;
-        ctx.fillText(isBoss ? '☠ GOLGOTH LE DÉCHU' : `⚔ ${item.entity.name}`, item.sx, item.sy - targetH - 4);
-        ctx.restore();
+        floatingLabels.push({
+          text: isBoss ? '☠ GOLGOTH LE DÉCHU' : `⚔ ${item.entity.name}`,
+          x: item.sx,
+          y: item.sy - targetH - 4,
+          color: isBoss ? '#ff4f4f' : '#f49052',
+        });
         continue;
       }
 
@@ -620,31 +627,53 @@ export class ExploreEngine {
       const dw = sp.width * item.scale;
       const dh = sp.height * item.scale;
 
-      // Soft grounding contact shadow under EVERY prop/building so NOTHING ever looks floating!
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-      ctx.beginPath();
-      ctx.ellipse(item.sx, item.sy + 4, Math.min(dw * 0.44, 78) * (item.shadow || 1), Math.min(dw * 0.19, 30) * (item.shadow || 1), 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Ground contact shadow ONLY on standalone objects (never circular blobs under flat facades/walls!)
+      if (item.shadow) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(
+          item.sx,
+          item.sy + 4,
+          Math.min(dw * 0.36, 52) * item.shadow,
+          Math.min(dw * 0.16, 20) * item.shadow,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
 
-      // Anchor sprite base solidly into its tile (+12px overlap into ground diamond)
-      ctx.drawImage(sp, item.sx - dw * 0.5, item.sy - dh + 14, dw, dh);
+      ctx.save();
+      ctx.translate(item.sx, item.sy + 14);
+      if (item.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(sp, -dw * 0.5, -dh, dw, dh);
+      ctx.restore();
 
       if (item.kind === 'entity') {
         const ent = item.entity;
-        const isNear = this.nearEntity && this.nearEntity.id === ent.id;
-        if (ent.type === 'merchant' || ent.type === 'altar' || isNear) {
-          ctx.save();
-          ctx.fillStyle = '#ffe5ab';
-          ctx.font = '700 12.5px Cinzel, serif';
-          ctx.textAlign = 'center';
-          ctx.shadowColor = '#000';
-          ctx.shadowBlur = 5;
-          const icon = ent.type === 'merchant' ? '⚖ ' : ent.type === 'altar' ? '✦ ' : '◆ ';
-          ctx.fillText(icon + ent.name, item.sx, item.sy - dh + 6);
-          ctx.restore();
+        if (ent.type === 'merchant' || ent.type === 'altar') {
+          const icon = ent.type === 'merchant' ? '⚖ ' : '✦ ';
+          floatingLabels.push({
+            text: icon + ent.name,
+            x: item.sx,
+            y: item.sy - dh + 4,
+            color: '#ffe5ab',
+          });
         }
       }
     }
+
+    // Draw world labels in a clean top pass so tents/characters never clip them
+    ctx.save();
+    ctx.font = '700 12px Cinzel, serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 5;
+    for (const lb of floatingLabels) {
+      ctx.fillStyle = lb.color;
+      ctx.fillText(lb.text, lb.x, lb.y);
+    }
+    ctx.restore();
 
     // 6. Warm dynamic lighting glow in world space
     ctx.save();
@@ -680,6 +709,90 @@ export class ExploreEngine {
       ctx.arc(p.x % w, p.y % h, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  /**
+   * Renders continuous dark gothic masonry walls along the upper NW (gx=0) and NE (gy=0)
+   * outer edges of the isometric city block so facades, chapels, gates, and fences visually
+   * unite into one grounded architectural boundary instead of isolated cutouts against void.
+   */
+  _renderIsoPerimeterWalls(ctx, zone) {
+    const wallH = 68;
+    ctx.save();
+
+    // Helper to draw one isometric stone wall segment between two grid vertices
+    const drawWallSeg = (x0, y0, x1, y1, shade) => {
+      const p0 = this.isoToScreen(x0, y0);
+      const p1 = this.isoToScreen(x1, y1);
+      // Main vertical stone masonry face
+      const grad = ctx.createLinearGradient(0, p0.y - wallH, 0, p1.y);
+      grad.addColorStop(0, shade === 'nw' ? '#3a302b' : '#2e2623');
+      grad.addColorStop(0.65, shade === 'nw' ? '#2a221f' : '#211b19');
+      grad.addColorStop(1, '#181312');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p1.x, p1.y - wallH);
+      ctx.lineTo(p0.x, p0.y - wallH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle weathered mortar courses & stone cap ledge
+      ctx.strokeStyle = 'rgba(12, 9, 9, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Top stone coping ledge
+      ctx.strokeStyle = shade === 'nw' ? 'rgba(128, 108, 92, 0.45)' : 'rgba(98, 82, 70, 0.38)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y - wallH);
+      ctx.lineTo(p1.x, p1.y - wallH);
+      ctx.stroke();
+
+      // Horizontal ashlar stone lines
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.lineWidth = 1;
+      for (const frac of [0.33, 0.66]) {
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y - wallH * frac);
+        ctx.lineTo(p1.x, p1.y - wallH * frac);
+        ctx.stroke();
+      }
+    };
+
+    // NW outer wall flush directly behind the NW street facades & fences
+    if (zone.perimeterWalls.nw) {
+      let runStart = null;
+      for (let gy = 0; gy <= zone.height; gy++) {
+        const hasTile = gy < zone.height && zone.grid[gy][0] !== 0;
+        const isExit = zone.entities.some((e) => e.type === 'exit' && e.x === 0 && Math.abs(e.y - gy) <= 1);
+        if (hasTile && !isExit) {
+          if (runStart === null) runStart = gy;
+        } else if (runStart !== null) {
+          drawWallSeg(0.18, Math.max(0.15, runStart - 0.3), 0.18, gy - 0.45, 'nw');
+          runStart = null;
+        }
+      }
+    }
+
+    // NE outer wall flush directly behind the NE iron gates & fences (leaving doorway gap at North exit!)
+    if (zone.perimeterWalls.ne) {
+      let runStart = null;
+      for (let gx = 0; gx <= zone.width; gx++) {
+        const hasTile = gx < zone.width && zone.grid[0][gx] !== 0;
+        const isExit = zone.entities.some((e) => e.type === 'exit' && e.y === 0 && Math.abs(e.x - gx) <= 1);
+        if (hasTile && !isExit) {
+          if (runStart === null) runStart = gx;
+        } else if (runStart !== null) {
+          drawWallSeg(Math.max(0.18, runStart - 0.3), 0.15, gx - 0.45, 0.15, 'ne');
+          runStart = null;
+        }
+      }
+    }
+
+    ctx.restore();
   }
 
   renderMinimap(mctx, mw, mh) {

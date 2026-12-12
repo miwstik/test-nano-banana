@@ -76,6 +76,7 @@
           <div class="sub-res-row">
             <span class="sub-res"><span class="res-dot ration-dot"></span>RATIONS : <strong id="ui-rations-val">10</strong></span>
             <span class="sub-res"><span class="res-dot shard-dot"></span>ÉCLATS : <strong id="ui-shards-val">180</strong></span>
+            <span id="ui-keys-badge" class="sub-res keys-badge hidden">🔑 <strong id="ui-keys-val">0</strong></span>
           </div>
         </div>
 
@@ -119,13 +120,13 @@
           <!-- Party 4 Portraits (shared across Explore & Combat) -->
           <div id="ui-party-portraits" class="party-portraits"></div>
 
-          <!-- Exploration Controls Center + Right -->
+          <!-- Exploration Controls Center + Right (iPhone Thumb-Friendly 2x2 Big Buttons) -->
           <div id="hud-explore-bottom" class="explore-bottom-panels">
-            <div class="explore-menu-col">
-              <button class="menu-tab-btn" data-modal="map" type="button">CARTE</button>
-              <button class="menu-tab-btn" data-modal="inventory" type="button">INVENTAIRE</button>
-              <button class="menu-tab-btn" data-modal="camp" type="button">CAMPEMENT</button>
-              <button class="menu-tab-btn" data-modal="journal" type="button">CARNET</button>
+            <div class="explore-menu-grid">
+              <button class="menu-tab-btn" data-modal="map" type="button"><span class="menu-ico">🗺</span><span>CARTE</span></button>
+              <button class="menu-tab-btn" data-modal="inventory" type="button"><span class="menu-ico">🎒</span><span>SAC</span></button>
+              <button class="menu-tab-btn" data-modal="camp" type="button"><span class="menu-ico">🔥</span><span>CAMP</span></button>
+              <button class="menu-tab-btn" data-modal="journal" type="button"><span class="menu-ico">📖</span><span>CARNET</span></button>
             </div>
             <div id="ui-quick-slots" class="quick-slots-grid"></div>
             <div class="objectives-panel">

@@ -1,65 +1,64 @@
-// 4 Grounded, Cohesive Architectural Isometric Zones of Quartier des Cendres
-// Tile values:
-//   0 = outer void (never put props here!)
+// 4 Cohesive, Edge-Aligned Architectural Isometric Zones of Quartier des Cendres
+// Isometric projection: screenX = (gx - gy) * 56, screenY = (gx + gy) * 28
+//   - NW edge (top-left, "/" diagonal):  gx = const, gy increases -> default sprites (flipX: false)
+//   - NE edge (top-right, "\" diagonal): gy = const, gx increases -> mirrored sprites (flipX: true)
+// Tile codes:
+//   0 = outer void
 //   1 = cobble street, 2 = cobble puddle, 3 = curb stone, 4 = sewer grate, 5 = alt cobble
-//   6 = raised non-walkable stone sidewalk / building foundation (grounds ALL buildings & perimeter props!)
+//   6 = raised non-walkable sidewalk / building plinth
 
 export const ZONES = {
   rue_basse: {
     id: 'rue_basse',
     name: 'QUARTIER DES CENDRES - RUE BASSE',
     shortName: 'Rue Basse',
-    desc: 'Ruelle pavée bordée d’échoppes en ruine et du camp du Marchand d’Ombres.',
+    desc: 'Ruelle pavée bordée d’échoppes gothiques et de l’étal du Marchand d’Ombres.',
     combatTheme: 'street',
     width: 13,
-    height: 12,
+    height: 11,
     spawn: { x: 4, y: 7 },
-    // Continuous city block: 6 = stone sidewalk/foundation perimeter, 1..5 = walkable street
+    perimeterWalls: { nw: true, ne: true },
     grid: [
       [6, 6, 6, 6, 6, 1, 1, 6, 6, 6, 6, 6, 0],
-      [6, 6, 6, 6, 3, 1, 2, 3, 6, 6, 6, 6, 0],
-      [6, 6, 3, 1, 1, 5, 1, 1, 1, 3, 6, 6, 0],
+      [6, 6, 3, 3, 3, 1, 2, 3, 3, 6, 6, 6, 0],
+      [6, 6, 1, 1, 1, 5, 1, 1, 1, 3, 6, 6, 0],
       [6, 6, 1, 2, 1, 1, 1, 4, 1, 1, 6, 6, 0],
       [6, 6, 1, 1, 5, 1, 2, 1, 1, 3, 1, 1, 1],
       [6, 6, 2, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1],
       [6, 6, 1, 4, 1, 2, 1, 1, 6, 6, 6, 6, 0],
       [6, 6, 3, 1, 1, 1, 5, 1, 6, 6, 6, 6, 0],
       [6, 6, 1, 2, 3, 1, 1, 2, 1, 6, 6, 6, 0],
-      [6, 6, 6, 1, 1, 1, 1, 1, 6, 6, 6, 6, 0],
       [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 0, 0],
       [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ],
-    // Every single prop stands firmly on a grounded tile (1..6) with deliberate architectural alignment
     props: [
-      // North street wall: Chapel + Ruined Iron Arch Gate (exit north) + Masonry Ruin
-      { sprite: 'arch_chapel', x: 2.4, y: 0.9, scale: 1.5, shadow: 1.4 },
-      { sprite: 'dec_iron_gate', x: 5.5, y: 0.4, scale: 1.15, shadow: 1.1 },
-      { sprite: 'arch_ruin_corner', x: 8.6, y: 1.0, scale: 1.4, shadow: 1.3 },
-      { sprite: 'dec_fence_garg', x: 4.1, y: 1.1, scale: 0.85 },
-      { sprite: 'dec_fence_garg', x: 7.2, y: 1.1, scale: 0.85 },
+      // === TOP APEX & NW STREET FACADE (all aligned flush along "/" NW wall, gx ≈ 1.1) ===
+      { sprite: 'arch_chapel', x: 1.5, y: 0.9, scale: 1.55, shadow: false },
+      { sprite: 'arch_shopfront', x: 1.15, y: 3.15, scale: 1.42, shadow: false },
+      { sprite: 'arch_door_wall', x: 1.05, y: 5.05, scale: 1.32, shadow: false },
+      { sprite: 'dec_fence_garg', x: 1.15, y: 6.75, scale: 0.92, shadow: false },
+      { sprite: 'dec_fence_diag', x: 1.15, y: 8.15, scale: 0.95, shadow: false },
+      // Aligned NW curb street lamps
+      { sprite: 'dec_street_lamp', x: 1.95, y: 2.35, scale: 0.85, light: true, shadow: 0.45 },
+      { sprite: 'dec_street_lamp', x: 1.95, y: 6.05, scale: 0.85, light: true, shadow: 0.45 },
 
-      // West sidewalk facade: Shopfront + Arched Door Wall + Gargoyle pillar + Lamp
-      { sprite: 'arch_shopfront', x: 1.1, y: 3.1, scale: 1.38, shadow: 1.3 },
-      { sprite: 'arch_door_wall', x: 1.1, y: 6.2, scale: 1.25, shadow: 1.1 },
-      { sprite: 'dec_fence_diag', x: 1.5, y: 8.3, scale: 0.9 },
-      { sprite: 'dec_street_lamp', x: 2.2, y: 2.3, scale: 0.85, light: true },
-      { sprite: 'dec_street_lamp', x: 2.1, y: 6.9, scale: 0.85, light: true },
+      // === NE STREET FACADE (all mirrored flipX: true to align flush along "\" NE wall, gy ≈ 0.8) ===
+      { sprite: 'dec_fence_garg', x: 3.6, y: 0.85, scale: 0.92, flipX: true, shadow: false },
+      { sprite: 'dec_iron_gate', x: 5.55, y: 0.65, scale: 1.2, flipX: true, shadow: false },
+      { sprite: 'dec_fence_garg', x: 7.45, y: 0.85, scale: 0.92, flipX: true, shadow: false },
+      { sprite: 'arch_ruin_corner', x: 9.6, y: 1.6, scale: 1.42, shadow: false },
+      { sprite: 'dec_signpost_dir', x: 10.35, y: 3.45, scale: 0.88, light: true, shadow: 0.5 },
 
-      // East sidewalk north of road: Ruined corner + Signpost
-      { sprite: 'arch_ruin_corner', x: 10.2, y: 2.6, scale: 1.25, shadow: 1.2 },
-      { sprite: 'dec_signpost_dir', x: 10.2, y: 3.7, scale: 0.88, light: true },
+      // === SE MARKET ALCOVE (cohesive Merchant stall + crates + barrels + lamp grouped tightly) ===
+      { sprite: 'prop_market_stall', x: 8.85, y: 6.55, scale: 1.24, shadow: false },
+      { sprite: 'dec_barrels_cages', x: 9.95, y: 7.45, scale: 0.78, shadow: 0.7 },
+      { sprite: 'dec_street_lamp', x: 8.1, y: 5.85, scale: 0.84, light: true, shadow: 0.45 },
+      { sprite: 'dec_dead_tree', x: 10.2, y: 8.55, scale: 0.92, shadow: 0.65 },
 
-      // South-East Market Alcove (grounded on 6-tile sidewalk!)
-      { sprite: 'prop_market_stall', x: 9.1, y: 6.7, scale: 1.22, shadow: 1.3 },
-      { sprite: 'npc_merchant_desk', x: 9.5, y: 7.2, scale: 0.92 },
-      { sprite: 'dec_barrels_cages', x: 10.2, y: 7.9, scale: 0.78 },
-      { sprite: 'dec_street_lamp', x: 8.2, y: 6.2, scale: 0.85, light: true },
-      { sprite: 'dec_dead_tree', x: 10.5, y: 8.9, scale: 0.95 },
-
-      // South street perimeter barricade (closes the street cleanly so it never ends in void!)
-      { sprite: 'dec_skel_cart', x: 3.5, y: 9.8, scale: 0.85, shadow: 1.0 },
-      { sprite: 'dec_rubble_pile', x: 5.8, y: 10.1, scale: 0.85 },
-      { sprite: 'dec_spike_wall', x: 8.1, y: 9.8, scale: 0.82 },
+      // === SOUTH PERIMETER BARRICADE (aligned cleanly along bottom sidewalk gy = 9.0) ===
+      { sprite: 'dec_skel_cart', x: 3.3, y: 9.15, scale: 0.86, shadow: 0.85 },
+      { sprite: 'dec_rubble_pile', x: 5.7, y: 9.25, scale: 0.84, shadow: 0.7 },
+      { sprite: 'dec_fence_diag', x: 7.9, y: 9.15, scale: 0.92, flipX: true, shadow: false },
     ],
     entities: [
       {
@@ -67,10 +66,10 @@ export const ZONES = {
         type: 'merchant',
         name: 'Marchand d’Ombres',
         actionLabel: 'PARLER : Marchand d’Ombres',
-        x: 7,
-        y: 6,
+        x: 7.4,
+        y: 6.7,
         sprite: 'npc_merchant_talk',
-        scale: 0.95,
+        scale: 0.94,
       },
       {
         id: 'prov_rue_1',
@@ -80,7 +79,7 @@ export const ZONES = {
         x: 2,
         y: 7,
         sprite: 'prop_crates',
-        scale: 0.85,
+        scale: 0.84,
         isProvision: true,
         loot: { rations: 2, shards: 35, items: { torch: 1, bandage: 1 } },
       },
@@ -90,7 +89,7 @@ export const ZONES = {
         name: 'Coffre Enchaîné',
         actionLabel: 'OUVRIR : Coffre Enchaîné',
         x: 3,
-        y: 3,
+        y: 2,
         sprite: 'dec_chain_chest',
         scale: 0.65,
         isProvision: true,
@@ -124,7 +123,7 @@ export const ZONES = {
       {
         id: 'exit_rue_to_fontaine',
         type: 'exit',
-        name: 'Place de la Fontaine',
+        name: 'Place Fontaine',
         actionLabel: 'ALLER : Place de la Fontaine →',
         x: 12,
         y: 4,
@@ -134,7 +133,7 @@ export const ZONES = {
       {
         id: 'exit_rue_to_cimetiere',
         type: 'exit',
-        name: 'Cimetière des Oubliés',
+        name: 'Cimetière',
         actionLabel: 'ENTRER : Cimetière des Oubliés ↑',
         x: 5,
         y: 0,
@@ -155,6 +154,7 @@ export const ZONES = {
     width: 12,
     height: 12,
     spawn: { x: 1, y: 5 },
+    perimeterWalls: { nw: true, ne: true },
     grid: [
       [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 0],
       [6, 6, 6, 1, 1, 2, 1, 1, 6, 6, 6, 0],
@@ -170,32 +170,30 @@ export const ZONES = {
       [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ],
     props: [
-      // Central grounded fountain plinth (on 6-tile island) + 4 symmetrical corner lamps
-      { sprite: 'prop_fountain', x: 5.0, y: 5.2, scale: 1.65, shadow: 1.6 },
-      { sprite: 'dec_street_lamp', x: 3.7, y: 3.8, scale: 0.85, light: true },
-      { sprite: 'dec_street_lamp', x: 6.4, y: 3.8, scale: 0.85, light: true },
-      { sprite: 'dec_street_lamp', x: 3.7, y: 6.5, scale: 0.85, light: true },
-      { sprite: 'dec_street_lamp', x: 6.4, y: 6.5, scale: 0.85, light: true },
+      // Central grounded fountain plinth + 4 symmetrical corner lamps
+      { sprite: 'prop_fountain', x: 5.0, y: 5.15, scale: 1.65, shadow: false },
+      { sprite: 'dec_street_lamp', x: 3.7, y: 3.75, scale: 0.84, light: true, shadow: 0.45 },
+      { sprite: 'dec_street_lamp', x: 6.35, y: 3.75, scale: 0.84, light: true, shadow: 0.45 },
+      { sprite: 'dec_street_lamp', x: 3.7, y: 6.45, scale: 0.84, light: true, shadow: 0.45 },
+      { sprite: 'dec_street_lamp', x: 6.35, y: 6.45, scale: 0.84, light: true, shadow: 0.45 },
 
-      // North landmark row: Belltower + Clocktower + Ruined Balcony
-      { sprite: 'dec_belltower', x: 2.3, y: 0.9, scale: 1.05, shadow: 1.3 },
-      { sprite: 'prop_clocktower', x: 5.3, y: 0.7, scale: 1.48, shadow: 1.5 },
-      { sprite: 'dec_ruin_balcony', x: 8.6, y: 1.0, scale: 1.0, shadow: 1.2 },
+      // Cohesive NE Landmark Wall (aligned along "\" NE edge)
+      { sprite: 'dec_belltower', x: 2.2, y: 0.9, scale: 1.08, shadow: false },
+      { sprite: 'prop_clocktower', x: 5.2, y: 0.75, scale: 1.5, shadow: false },
+      { sprite: 'dec_fence_garg', x: 7.5, y: 0.85, scale: 0.9, flipX: true, shadow: false },
+      { sprite: 'arch_ruin_corner', x: 9.4, y: 1.4, scale: 1.38, shadow: false },
 
-      // West execution square corner
-      { sprite: 'prop_gallows', x: 1.2, y: 2.2, scale: 1.05, shadow: 1.0 },
-      { sprite: 'dec_pillory', x: 1.4, y: 8.1, scale: 0.82, shadow: 0.9 },
-      { sprite: 'dec_fence_garg', x: 1.0, y: 3.8, scale: 0.82 },
+      // Aligned NW Wall (West Execution Corner, "/" edge)
+      { sprite: 'dec_fence_garg', x: 1.0, y: 3.2, scale: 0.9, shadow: false },
+      { sprite: 'prop_gallows', x: 1.2, y: 2.1, scale: 1.0, shadow: 0.8 },
+      { sprite: 'dec_pillory', x: 1.3, y: 8.1, scale: 0.82, shadow: 0.75 },
+      { sprite: 'dec_fence_diag', x: 1.05, y: 7.1, scale: 0.9, shadow: false },
 
-      // East bridge & barricade
-      { sprite: 'dec_stone_bridge', x: 10.6, y: 5.8, scale: 0.9, shadow: 1.2 },
-      { sprite: 'dec_rubble_pile', x: 9.8, y: 8.4, scale: 0.82 },
-      { sprite: 'dec_dead_tree', x: 9.6, y: 2.8, scale: 0.95 },
-
-      // South square edge
-      { sprite: 'dec_fence_diag', x: 3.6, y: 9.9, scale: 0.9 },
-      { sprite: 'dec_fence_diag', x: 7.4, y: 9.9, scale: 0.9 },
-      { sprite: 'dec_bones_large', x: 5.5, y: 9.7, scale: 0.72 },
+      // East Bridge & South Fence Perimeter
+      { sprite: 'dec_stone_bridge', x: 10.6, y: 5.7, scale: 0.92, shadow: false },
+      { sprite: 'dec_rubble_pile', x: 9.7, y: 8.3, scale: 0.82, shadow: 0.7 },
+      { sprite: 'dec_fence_diag', x: 3.7, y: 9.95, scale: 0.92, flipX: true, shadow: false },
+      { sprite: 'dec_fence_diag', x: 7.3, y: 9.95, scale: 0.92, flipX: true, shadow: false },
     ],
     entities: [
       {
@@ -228,7 +226,7 @@ export const ZONES = {
         x: 5,
         y: 8,
         sprite: 'dec_skel_cart',
-        scale: 0.72,
+        scale: 0.74,
         isProvision: true,
         loot: { rations: 2, shards: 55, items: { potion: 1, plague_bomb: 1 } },
       },
@@ -284,6 +282,7 @@ export const ZONES = {
     width: 12,
     height: 12,
     spawn: { x: 5, y: 10 },
+    perimeterWalls: { nw: true, ne: true },
     grid: [
       [6, 6, 6, 6, 6, 1, 1, 6, 6, 6, 6, 0],
       [6, 6, 6, 1, 1, 1, 1, 1, 6, 6, 6, 0],
@@ -299,27 +298,29 @@ export const ZONES = {
       [0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0],
     ],
     props: [
-      // North Monumental Skull Crypt Entrance leading to Cathédrale
-      { sprite: 'dec_skull_crypt', x: 5.5, y: 0.4, scale: 1.05, shadow: 1.4 },
-      { sprite: 'dec_fence_garg', x: 3.1, y: 1.0, scale: 0.9 },
-      { sprite: 'dec_fence_garg', x: 8.1, y: 1.0, scale: 0.9 },
+      // NE Monumental Skull Crypt aligned flush along "\" edge + symmetrical iron fencing
+      { sprite: 'dec_skull_crypt', x: 5.5, y: 0.65, scale: 1.08, flipX: true, shadow: false },
+      { sprite: 'dec_fence_garg', x: 3.1, y: 0.85, scale: 0.92, flipX: true, shadow: false },
+      { sprite: 'dec_fence_garg', x: 8.1, y: 0.85, scale: 0.92, flipX: true, shadow: false },
 
-      // Symmetrical Chained Obelisks flanking the sacred central aisle
-      { sprite: 'dec_chain_obelisk', x: 2.9, y: 3.4, scale: 0.88, shadow: 0.9 },
-      { sprite: 'dec_chain_obelisk', x: 8.2, y: 3.4, scale: 0.88, shadow: 0.9 },
+      // Continuous NW Wrought-Iron Perimeter Fence ("/" edge)
+      { sprite: 'dec_fence_diag', x: 1.1, y: 2.2, scale: 0.94, shadow: false },
+      { sprite: 'dec_fence_garg', x: 1.1, y: 4.1, scale: 0.94, shadow: false },
+      { sprite: 'dec_fence_diag', x: 1.1, y: 6.0, scale: 0.94, shadow: false },
 
-      // Tidy perimeter gravestone rows & dead trees grounded on 6-tile soil
-      { sprite: 'combat_gravestones', x: 1.4, y: 2.5, scale: 0.85 },
-      { sprite: 'combat_gravestones', x: 9.7, y: 2.5, scale: 0.85 },
-      { sprite: 'combat_gravestones', x: 1.4, y: 5.8, scale: 0.85 },
-      { sprite: 'combat_gravestones', x: 9.7, y: 5.8, scale: 0.85 },
-      { sprite: 'dec_dead_tree', x: 1.2, y: 4.1, scale: 1.05 },
-      { sprite: 'dec_dead_tree', x: 9.9, y: 4.1, scale: 1.05 },
-      { sprite: 'dec_fence_diag', x: 2.4, y: 7.8, scale: 0.92 },
-      { sprite: 'dec_fence_diag', x: 8.5, y: 7.8, scale: 0.92 },
-      { sprite: 'dec_street_lamp', x: 4.0, y: 8.1, scale: 0.85, light: true },
-      { sprite: 'dec_street_lamp', x: 7.1, y: 8.1, scale: 0.85, light: true },
-      { sprite: 'dec_bones_large', x: 3.2, y: 9.2, scale: 0.75 },
+      // Symmetrical Chained Obelisks flanking the central altar aisle
+      { sprite: 'dec_chain_obelisk', x: 2.8, y: 3.3, scale: 0.88, shadow: 0.7 },
+      { sprite: 'dec_chain_obelisk', x: 8.2, y: 3.3, scale: 0.88, shadow: 0.7 },
+
+      // Tidy paired gravestone rows & dead trees
+      { sprite: 'combat_gravestones', x: 1.6, y: 2.6, scale: 0.82, shadow: false },
+      { sprite: 'combat_gravestones', x: 9.5, y: 2.6, scale: 0.82, shadow: false },
+      { sprite: 'combat_gravestones', x: 1.6, y: 5.8, scale: 0.82, shadow: false },
+      { sprite: 'combat_gravestones', x: 9.5, y: 5.8, scale: 0.82, shadow: false },
+      { sprite: 'dec_dead_tree', x: 1.4, y: 4.2, scale: 1.0, shadow: 0.7 },
+      { sprite: 'dec_dead_tree', x: 9.7, y: 4.2, scale: 1.0, shadow: 0.7 },
+      { sprite: 'dec_street_lamp', x: 4.0, y: 8.1, scale: 0.84, light: true, shadow: 0.45 },
+      { sprite: 'dec_street_lamp', x: 7.0, y: 8.1, scale: 0.84, light: true, shadow: 0.45 },
     ],
     entities: [
       {
@@ -366,7 +367,7 @@ export const ZONES = {
         x: 5,
         y: 3,
         sprite: 'dec_altar_book',
-        scale: 0.85,
+        scale: 0.86,
         light: true,
         enemies: ['executioner', 'wraith', 'ghoul_hood'],
         rewardShards: 150,
@@ -375,7 +376,7 @@ export const ZONES = {
       {
         id: 'exit_cimetiere_to_cathedrale',
         type: 'exit',
-        name: 'Cathédrale en Ruines',
+        name: 'Cathédrale',
         actionLabel: 'ENTRER : Cathédrale en Ruines ↑',
         x: 5,
         y: 0,
@@ -396,6 +397,7 @@ export const ZONES = {
     width: 12,
     height: 12,
     spawn: { x: 5, y: 10 },
+    perimeterWalls: { nw: true, ne: true },
     grid: [
       [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 0, 0],
       [6, 6, 6, 1, 1, 1, 1, 1, 6, 6, 0, 0],
@@ -411,26 +413,23 @@ export const ZONES = {
       [0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0],
     ],
     props: [
-      // Chancel backdrop: Great Stained Glass + Pipe Organ + Belltower pillars
-      { sprite: 'combat_stained_glass', x: 5.0, y: 0.4, scale: 1.5, shadow: 1.3 },
-      { sprite: 'dec_pipe_organ', x: 2.3, y: 1.1, scale: 0.92, shadow: 1.1 },
-      { sprite: 'dec_pulpit', x: 7.9, y: 1.1, scale: 0.88, shadow: 1.0 },
+      // Symmetrical Gothic Chancel & Nave Aisles
+      { sprite: 'combat_stained_glass', x: 5.0, y: 0.45, scale: 1.5, shadow: false },
+      { sprite: 'dec_pipe_organ', x: 2.3, y: 1.2, scale: 0.94, shadow: false },
+      { sprite: 'dec_pulpit', x: 7.9, y: 1.2, scale: 0.9, shadow: false },
 
-      // Symmetrical Nave Side Aisles (grounded on 6-tile stone floor)
-      { sprite: 'combat_pillar', x: 2.2, y: 3.7, scale: 1.15, shadow: 0.9 },
-      { sprite: 'combat_pillar', x: 8.2, y: 3.7, scale: 1.15, shadow: 0.9 },
-      { sprite: 'dec_confessional', x: 2.0, y: 5.6, scale: 0.85, shadow: 1.0 },
-      { sprite: 'combat_blood_font', x: 8.2, y: 5.6, scale: 0.85, shadow: 0.9 },
-      { sprite: 'combat_iron_maiden', x: 2.1, y: 7.5, scale: 0.9, shadow: 0.8 },
-      { sprite: 'dec_rack', x: 8.3, y: 7.6, scale: 0.72, shadow: 0.9 },
+      { sprite: 'combat_pillar', x: 2.2, y: 3.7, scale: 1.15, shadow: false },
+      { sprite: 'combat_pillar', x: 8.2, y: 3.7, scale: 1.15, shadow: false },
+      { sprite: 'dec_confessional', x: 2.0, y: 5.6, scale: 0.86, shadow: false },
+      { sprite: 'combat_blood_font', x: 8.2, y: 5.6, scale: 0.86, shadow: 0.65 },
+      { sprite: 'combat_iron_maiden', x: 2.1, y: 7.5, scale: 0.9, shadow: 0.6 },
+      { sprite: 'dec_rack', x: 8.3, y: 7.6, scale: 0.72, shadow: 0.7 },
 
-      // Symmetrical Blazing Braziers lining the nave aisle
-      { sprite: 'combat_brazier_1', x: 2.9, y: 2.5, scale: 0.78, light: true },
-      { sprite: 'combat_brazier_1', x: 7.4, y: 2.5, scale: 0.78, light: true },
-      { sprite: 'combat_brazier_2', x: 3.0, y: 8.3, scale: 0.76, light: true },
-      { sprite: 'combat_brazier_2', x: 7.3, y: 8.3, scale: 0.76, light: true },
-      { sprite: 'dec_rubble_pile', x: 2.6, y: 9.5, scale: 0.8 },
-      { sprite: 'dec_rubble_pile', x: 7.8, y: 9.5, scale: 0.8 },
+      // 4 Symmetrical Blazing Braziers lining the grand nave aisle
+      { sprite: 'combat_brazier_1', x: 2.9, y: 2.5, scale: 0.78, light: true, shadow: 0.5 },
+      { sprite: 'combat_brazier_1', x: 7.4, y: 2.5, scale: 0.78, light: true, shadow: 0.5 },
+      { sprite: 'combat_brazier_2', x: 3.0, y: 8.3, scale: 0.76, light: true, shadow: 0.5 },
+      { sprite: 'combat_brazier_2', x: 7.3, y: 8.3, scale: 0.76, light: true, shadow: 0.5 },
     ],
     entities: [
       {
