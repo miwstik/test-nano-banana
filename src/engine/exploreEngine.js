@@ -96,8 +96,8 @@ export class ExploreEngine {
     const zone = this.getZone();
     if (gx < 0 || gy < 0 || gx >= zone.width || gy >= zone.height) return false;
     const val = zone.grid[gy][gx];
-    // 0 = void, 6 = raised non-walkable building sidewalk/plinth
-    if (val === 0 || val === 6) return false;
+    // 0 = void, 6 = raised non-walkable building plinth, 7 = toxic canal water
+    if (val === 0 || val === 6 || val === 7) return false;
     for (const pr of zone.props) {
       if (pr.blocking && pr.gridX === gx && pr.gridY === gy) return false;
     }
@@ -393,62 +393,108 @@ export class ExploreEngine {
     ctx.scale(zoom, zoom);
     ctx.translate(-this.cam.x, -this.cam.y);
 
-    // 2. Render isometric floor tiles + grounded stone foundation skirt (tile === 6)
+    // 2. Render isometric floor tiles (crisp tile85_* set + animated toxic green canal water + wooden docks)
     const tileMap = {
-      1: 'tile_cobble_alt1',
-      2: 'tile_cobble_puddle',
-      3: 'tile_cobble_curb',
-      4: 'tile_sewer_grate',
-      5: 'tile_cobble_alt2',
-      6: 'tile_cobble_curb',
+      1: 'tile85_flagstone',
+      2: 'tile85_puddle',
+      3: 'tile85_road_1',
+      4: 'tile85_grate',
+      5: 'tile85_dirt',
+      6: 'tile85_corner_2',
     };
 
-    // Draw dark earth masonry drop-edge underneath non-zero tiles so the city block has solid thickness
     for (let gy = 0; gy < zone.height; gy++) {
       for (let gx = 0; gx < zone.width; gx++) {
         const val = zone.grid[gy][gx];
         if (val === 0) continue;
         const p = this.isoToScreen(gx, gy);
-        // Subtle 14px thick masonry slab side on bottom edge
-        if (gy + 1 >= zone.height || zone.grid[gy + 1][gx] === 0 || gx + 1 >= zone.width || zone.grid[gy][gx + 1] === 0) {
-          ctx.fillStyle = '#151112';
+
+        // Tile 7: Recessed Toxic Green Canal Water (boats, sluice & sewer outfall sit IN this water!)
+        if (val === 7) {
+          const wy = p.y + 8; // Recessed slightly below stone quay level!
+          // Stone quay bank walls visible along NW/NE edges of canal
+          ctx.fillStyle = '#25211e';
           ctx.beginPath();
-          ctx.moveTo(p.x - TILE_W * 0.5, p.y);
-          ctx.lineTo(p.x, p.y + TILE_H * 0.5);
+          ctx.moveTo(p.x, p.y - TILE_H * 0.5);
           ctx.lineTo(p.x + TILE_W * 0.5, p.y);
-          ctx.lineTo(p.x + TILE_W * 0.5, p.y + 18);
-          ctx.lineTo(p.x, p.y + TILE_H * 0.5 + 18);
-          ctx.lineTo(p.x - TILE_W * 0.5, p.y + 18);
+          ctx.lineTo(p.x + TILE_W * 0.5, wy);
+          ctx.lineTo(p.x, wy + TILE_H * 0.5);
+          ctx.lineTo(p.x - TILE_W * 0.5, wy);
+          ctx.lineTo(p.x - TILE_W * 0.5, p.y);
           ctx.closePath();
           ctx.fill();
-        }
-      }
-    }
 
-    for (let gy = 0; gy < zone.height; gy++) {
-      for (let gx = 0; gx < zone.width; gx++) {
-        const val = zone.grid[gy][gx];
-        if (val === 0) continue;
-        const sp = getSprite(tileMap[val] || 'tile_cobble_alt1');
-        const p = this.isoToScreen(gx, gy);
+          // Murky animated green-teal canal water diamond (blending seamlessly with ind_sluice!)
+          const ripple = Math.sin(this.time * 2.2 + gx * 1.1 + gy * 0.9) * 0.06;
+          ctx.fillStyle = `rgba(56, 86, 72, ${0.93 + ripple})`;
+          ctx.beginPath();
+          ctx.moveTo(p.x, wy - TILE_H * 0.5);
+          ctx.lineTo(p.x + TILE_W * 0.5 + 1, wy);
+          ctx.lineTo(p.x, wy + TILE_H * 0.5 + 1);
+          ctx.lineTo(p.x - TILE_W * 0.5 - 1, wy);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle luminous toxic sheen ripple lines
+          ctx.strokeStyle = `rgba(138, 192, 152, ${0.24 + ripple})`;
+          ctx.lineWidth = 1.4;
+          const rOff = ((this.time * 12 + gy * 17) % 24) - 12;
+          ctx.beginPath();
+          ctx.moveTo(p.x - 16, wy + rOff * 0.35);
+          ctx.lineTo(p.x + 14, wy + rOff * 0.35 - 5);
+          ctx.stroke();
+          continue;
+        }
+
+        // Tile 8: Walkable Wooden Dock / Bridge Planks over the canal!
+        if (val === 8) {
+          // Dark water visible underneath the wooden bridge
+          ctx.fillStyle = '#244236';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - TILE_H * 0.5 + 8);
+          ctx.lineTo(p.x + TILE_W * 0.5, p.y + 8);
+          ctx.lineTo(p.x, p.y + TILE_H * 0.5 + 8);
+          ctx.lineTo(p.x - TILE_W * 0.5, p.y + 8);
+          ctx.closePath();
+          ctx.fill();
+
+          // Wooden timber deck diamond
+          ctx.fillStyle = '#5a412d';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - TILE_H * 0.5);
+          ctx.lineTo(p.x + TILE_W * 0.5, p.y);
+          ctx.lineTo(p.x, p.y + TILE_H * 0.5);
+          ctx.lineTo(p.x - TILE_W * 0.5, p.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#2d1e14';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Plank grain seams
+          ctx.strokeStyle = 'rgba(28, 18, 12, 0.55)';
+          ctx.lineWidth = 1;
+          for (const f of [-0.5, 0, 0.5]) {
+            ctx.beginPath();
+            ctx.moveTo(p.x + f * 26 - 24, p.y + f * 13 + 12);
+            ctx.lineTo(p.x + f * 26 + 24, p.y + f * 13 - 12);
+            ctx.stroke();
+          }
+          continue;
+        }
+
+        const sp = getSprite(tileMap[val] || 'tile85_flagstone');
         if (sp) {
-          const drawW = TILE_W + 7;
+          const drawW = TILE_W + 4;
           const drawH = (sp.height / sp.width) * drawW;
           ctx.save();
           if (val === 6) {
-            // Darker shaded foundation / raised stone sidewalk under buildings & perimeter
-            ctx.filter = 'brightness(0.62) saturate(0.85)';
+            ctx.filter = 'brightness(0.64) saturate(0.85)';
           }
-          ctx.drawImage(sp, p.x - drawW * 0.5, p.y - drawH * 0.46, drawW, drawH);
+          ctx.drawImage(sp, p.x - drawW * 0.5, p.y - drawH * 0.43, drawW, drawH);
           ctx.restore();
         }
       }
-    }
-
-    // 2b. Continuous weathered stone perimeter parapet along the upper NW & NE city edges
-    // so facades, iron gates, and fences connect into one solid architectural boundary (no floating cutouts!)
-    if (zone.perimeterWalls) {
-      this._renderIsoPerimeterWalls(ctx, zone);
     }
 
     // 3. Glowing green tap-to-move dashed path & target diamond
@@ -766,7 +812,7 @@ export class ExploreEngine {
     if (zone.perimeterWalls.nw) {
       let runStart = null;
       for (let gy = 0; gy <= zone.height; gy++) {
-        const hasTile = gy < zone.height && zone.grid[gy][0] !== 0;
+        const hasTile = gy < zone.height && zone.grid[gy][0] !== 0 && zone.grid[gy][0] !== 7;
         const isExit = zone.entities.some((e) => e.type === 'exit' && e.x === 0 && Math.abs(e.y - gy) <= 1);
         if (hasTile && !isExit) {
           if (runStart === null) runStart = gy;
@@ -777,11 +823,11 @@ export class ExploreEngine {
       }
     }
 
-    // NE outer wall flush directly behind the NE iron gates & fences (leaving doorway gap at North exit!)
+    // NE outer wall flush directly behind the NE iron gates & fences (leaving doorway/canal gap!)
     if (zone.perimeterWalls.ne) {
       let runStart = null;
       for (let gx = 0; gx <= zone.width; gx++) {
-        const hasTile = gx < zone.width && zone.grid[0][gx] !== 0;
+        const hasTile = gx < zone.width && zone.grid[0][gx] !== 0 && zone.grid[0][gx] !== 7;
         const isExit = zone.entities.some((e) => e.type === 'exit' && e.y === 0 && Math.abs(e.x - gx) <= 1);
         if (hasTile && !isExit) {
           if (runStart === null) runStart = gx;
@@ -812,7 +858,7 @@ export class ExploreEngine {
         if (v === 0) continue;
         const mx = ox + (x - y) * (tw * 0.5);
         const my = oy + (x + y) * (th * 0.5);
-        mctx.fillStyle = v === 6 ? '#201b1c' : '#433933';
+        mctx.fillStyle = v === 6 ? '#201b1c' : v === 7 ? '#25523b' : v === 8 ? '#6d4e34' : '#433933';
         mctx.beginPath();
         mctx.moveTo(mx, my - th * 0.5);
         mctx.lineTo(mx + tw * 0.5, my);

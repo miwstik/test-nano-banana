@@ -56,6 +56,28 @@ const STATIC_SPRITES = [
   'dec_chain_chest', 'dec_rack', 'dec_skel_cart', 'dec_barrels_cages', 'dec_pillory',
   'dec_street_lamp', 'dec_signpost_dir', 'dec_rubble_pile', 'dec_spike_wall',
   'dec_fence_diag', 'dec_fence_garg', 'dec_bones_large', 'dec_dead_tree',
+  // IMG_7083: Ruined Cathedral & Cursed Crypts
+  'cat_buttress', 'cat_buttress_brk', 'cat_arch_gate', 'cat_stained_wall', 'cat_vault_pillar',
+  'cat_rose_wall', 'cat_belltower', 'cat_altar', 'cat_organ', 'cat_pew', 'cat_pew_broken',
+  'cat_font', 'cat_chest', 'cat_pulpit', 'cat_candelabra', 'cat_confessional', 'cat_mausoleum',
+  'cat_sarc_open', 'cat_tomb_knight', 'cat_crypt_stairs', 'cat_sarc_chained', 'cat_crypt_ruin',
+  'cat_graves', 'cat_ossuary', 'cat_statue_angel', 'cat_statue_knight', 'cat_statue_garg',
+  'cat_iron_maiden', 'cat_cage', 'cat_brazier', 'cat_fallen_statue',
+  // IMG_7084: Industrial District & Infected Docks
+  'ind_factory', 'ind_chimney', 'ind_furnace', 'ind_warehouse', 'ind_pipes', 'ind_truss', 'ind_vent',
+  'ind_dock_t', 'ind_dock_l', 'ind_catwalk', 'ind_stairs', 'ind_crane', 'ind_dock_broken',
+  'ind_ladder_quay', 'ind_rope_bridge', 'ind_canal_wall', 'ind_sewer_pipe', 'ind_tank',
+  'ind_toxic_barrels', 'ind_fuming_grate', 'ind_valve', 'ind_sluice', 'ind_raft',
+  'ind_boat', 'ind_boat_wreck', 'ind_barge', 'ind_anchor', 'ind_cargo', 'ind_mooring',
+  'ind_winch', 'ind_signpost',
+  // IMG_7085: Isometric Gothic Ground Tiles & Street Props
+  'tile85_road_1', 'tile85_corner_1', 'tile85_road_2', 'tile85_corner_2', 'tile85_flagstone',
+  'tile85_puddle', 'tile85_stairs', 'tile85_dirt', 'tile85_grate',
+  'prop85_wall_balc', 'prop85_roof', 'prop85_spire', 'prop85_ruin', 'prop85_gable',
+  'prop85_market', 'prop85_chest_c', 'prop85_chest_o', 'prop85_barrels', 'prop85_crates',
+  'prop85_cart_1', 'prop85_cart_2', 'prop85_lamp_curve', 'prop85_lamp_post', 'prop85_fence_gate',
+  'prop85_well', 'prop85_gallows', 'prop85_gargoyle', 'prop85_tree_1', 'prop85_tree_2',
+  'prop85_rubble_1', 'prop85_rubble_2', 'prop85_barricade',
   // Icons & Items
   'icon_key', 'icon_torch', 'icon_bandage', 'icon_potion',
   'item_torch_lg', 'item_lantern_lg', 'item_censer_lg', 'item_scales_lg',

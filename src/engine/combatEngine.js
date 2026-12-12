@@ -1125,41 +1125,41 @@ export class CombatEngine {
       drawGrounded('dec_street_lamp', w * 0.24, wallY + 6, s * 0.85, 0.96, true);
       drawGrounded('dec_street_lamp', w * 0.76, wallY + 6, s * 0.85, 0.96, true);
       drawGrounded('combat_brazier_2', w * 0.5, wallY + 10, s * 0.72, 0.96, true);
-    } else if (this.theme === 'plaza') {
-      // Modular cloister arcade + continuous wrought-iron fence + belltower backdrop
-      const ws = s * 1.1;
-      drawGrounded('mod_arcade', w * 0.14, wallY, ws * 1.25, 0.92);
-      drawGrounded('mod_arcade', w * 0.86, wallY, ws * 1.25, 0.92);
-      drawGrounded('mod_fence_mid', w * 0.34, wallY, ws * 1.05, 0.92);
-      drawGrounded('mod_fence_mid', w * 0.66, wallY, ws * 1.05, 0.92);
-      drawGrounded('dec_belltower', w * 0.5, wallY + 2, s * 1.1, 0.95);
-      drawGrounded('dec_street_lamp', w * 0.27, wallY + 6, s * 0.85, 0.96, true);
-      drawGrounded('dec_street_lamp', w * 0.73, wallY + 6, s * 0.85, 0.96, true);
+    } else if (this.theme === 'docks' || this.theme === 'plaza') {
+      // Industrial Harbor & Infected Docks arena (IMG_7084)
+      drawGrounded('ind_factory', w * 0.14, wallY + 4, s * 1.15, 0.94);
+      drawGrounded('ind_chimney', w * 0.28, wallY + 2, s * 1.15, 0.92);
+      drawGrounded('ind_pipes', w * 0.44, wallY + 4, s * 1.1, 0.9);
+      drawGrounded('ind_warehouse', w * 0.64, wallY + 4, s * 1.15, 0.94);
+      drawGrounded('ind_crane', w * 0.86, wallY + 6, s * 1.12, 0.95);
+      drawGrounded('ind_toxic_barrels', w * 0.35, wallY + 12, s * 0.85, 0.96, true);
+      drawGrounded('ind_signpost', w * 0.76, wallY + 10, s * 0.85, 0.96, true);
+      drawGrounded('cat_brazier', w * 0.52, wallY + 12, s * 0.82, 0.96, true);
     } else if (this.theme === 'cemetery') {
-      // Continuous wrought-iron cemetery fence + monumental Skull Crypt center + chained obelisks
+      // Continuous wrought-iron cemetery fence + 3D Mausoleum center + Weeping Angel & Knight statues
       const fs = s * 1.15;
       drawGrounded('mod_fence_left', w * 0.08, wallY, fs, 0.9);
       drawGrounded('mod_fence_mid', w * 0.22, wallY, fs, 0.9);
       drawGrounded('mod_fence_mid', w * 0.78, wallY, fs, 0.9);
       drawGrounded('mod_fence_gate', w * 0.92, wallY, fs, 0.9);
-      drawGrounded('dec_skull_crypt', w * 0.5, wallY + 4, s * 1.08, 0.96);
-      drawGrounded('dec_chain_obelisk', w * 0.33, wallY + 6, s * 0.78, 0.94, true);
-      drawGrounded('dec_chain_obelisk', w * 0.67, wallY + 6, s * 0.78, 0.94, true);
-      drawGrounded('combat_brazier_1', w * 0.14, wallY + 12, s * 0.8, 0.96, true);
-      drawGrounded('combat_brazier_2', w * 0.86, wallY + 12, s * 0.8, 0.96, true);
+      drawGrounded('cat_mausoleum', w * 0.5, wallY + 4, s * 1.25, 0.96);
+      drawGrounded('cat_statue_angel', w * 0.33, wallY + 8, s * 0.9, 0.94, true);
+      drawGrounded('cat_statue_knight', w * 0.67, wallY + 8, s * 0.9, 0.94, true);
+      drawGrounded('cat_brazier', w * 0.14, wallY + 12, s * 0.85, 0.96, true);
+      drawGrounded('cat_brazier', w * 0.86, wallY + 12, s * 0.85, 0.96, true);
     } else {
-      // Iconic Symmetrical Gothic Cathedral Chancel (matching IMG_7068.png with modular buttresses, stained glass, organ, altar!)
+      // Monumental Symmetrical Gothic Cathedral Chancel (Rose window, vaulted pillars, organ, altar, pulpit)
       const ws = s * 1.15;
       drawGrounded('mod_arcade', w * 0.16, wallY, ws * 1.35, 0.88);
       drawGrounded('mod_arcade', w * 0.84, wallY, ws * 1.35, 0.88);
       drawGrounded('mod_buttress_l', w * 0.31, wallY, ws * 1.35, 0.9);
       drawGrounded('mod_buttress_r', w * 0.69, wallY, ws * 1.35, 0.9);
       drawGrounded('combat_stained_glass', w * 0.5, wallY - 12 * s, s * 1.55, 0.92);
-      drawGrounded('dec_pipe_organ', w * 0.12, wallY + 4, s * 0.95, 0.94, true);
-      drawGrounded('dec_altar_book', w * 0.5, wallY + 8, s * 0.9, 0.96, true);
-      drawGrounded('dec_pulpit', w * 0.88, wallY + 4, s * 0.92, 0.94, true);
-      drawGrounded('combat_brazier_1', w * 0.28, wallY + 10, s * 0.82, 0.96, true);
-      drawGrounded('combat_brazier_1', w * 0.72, wallY + 10, s * 0.82, 0.96, true);
+      drawGrounded('cat_organ', w * 0.13, wallY + 6, s * 1.05, 0.95, true);
+      drawGrounded('cat_altar', w * 0.5, wallY + 10, s * 1.05, 0.97, true);
+      drawGrounded('cat_pulpit', w * 0.87, wallY + 6, s * 1.0, 0.95, true);
+      drawGrounded('cat_brazier', w * 0.28, wallY + 12, s * 0.88, 0.96, true);
+      drawGrounded('cat_brazier', w * 0.72, wallY + 12, s * 0.88, 0.96, true);
     }
 
     // 5. Warm firelight flicker glow & dark atmospheric vignette
