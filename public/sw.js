@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quartier-des-cendres-v1';
+const CACHE_NAME = 'quartier-des-cendres-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

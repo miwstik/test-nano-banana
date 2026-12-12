@@ -106,16 +106,11 @@ export class HUDController {
       });
     });
 
-    document.querySelectorAll('.combat-cat-btn').forEach((btn) => {
+    document.querySelectorAll('.combat-util-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.app.combat || this.app.combat.busy) return;
         const tab = btn.dataset.combatTab;
         audio.play('click');
-        if (tab === 'attack') {
-          const tpl = this.app.combat.getActiveHeroTemplate();
-          if (tpl) this.app.combat.useHeroSkill(tpl.skills[0].id);
-          return;
-        }
         if (tab === 'guard') {
           this.app.combat.useHeroGuard();
           return;
@@ -124,8 +119,10 @@ export class HUDController {
           this.app.combat.attemptFlee();
           return;
         }
-        this.combatTab = tab;
-        this.renderCombatBottom();
+        if (tab === 'items') {
+          this.combatTab = this.combatTab === 'items' ? 'skills' : 'items';
+          this.renderCombatBottom();
+        }
       });
     });
 
@@ -373,34 +370,41 @@ export class HUDController {
     const c = this.app.combat;
     if (!c) return;
 
-    // Highlight active category tab
-    document.querySelectorAll('.combat-cat-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.combatTab === this.combatTab);
-    });
+    const itemsToggle = document.getElementById('btn-combat-items-toggle');
+    if (itemsToggle) {
+      const showingItems = this.combatTab === 'items';
+      itemsToggle.classList.toggle('active', showingItems);
+      itemsToggle.textContent = showingItems ? '⚔ COMP.' : '🎒 OBJETS';
+    }
 
     const hero = c.getActiveHero();
     const tpl = c.getActiveHeroTemplate();
     this.els.combatList.innerHTML = '';
 
     if (!hero || c.busy) {
-      this.els.combatList.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;color:#9e8f7d;font-family:var(--font-body);font-size:13px;">Tour en cours...</div>`;
+      this.els.combatList.innerHTML = `<div style="grid-column:1/-1;grid-row:1/-1;display:flex;align-items:center;justify-content:center;color:#b29f88;font-family:var(--font-display);font-size:12px;letter-spacing:0.08em;">ACTION EN COURS...</div>`;
     } else if (this.combatTab === 'items') {
       const usable = Object.keys(ITEMS).filter(
         (id) => ITEMS[id].usableCombat && (this.app.state.inventory[id] || 0) > 0
       );
       if (usable.length === 0) {
-        this.els.combatList.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;color:#9e8f7d;font-size:12px;">Aucun objet utilisable.</div>`;
+        this.els.combatList.innerHTML = `<div style="grid-column:1/-1;grid-row:1/-1;display:flex;align-items:center;justify-content:center;color:#9e8f7d;font-size:13px;">Aucun objet de combat disponible.</div>`;
       } else {
         usable.slice(0, 4).forEach((id) => {
           const it = ITEMS[id];
           const qty = this.app.state.inventory[id];
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'skill-row-btn';
+          btn.className = 'skill-card-btn';
           btn.innerHTML = `
             <img class="skill-icon" src="./sprites/${it.icon}.png" alt="" />
-            <span class="skill-name">${it.name}</span>
-            <span class="skill-meta"><span class="skill-cost">x${qty}</span></span>
+            <div class="skill-text-col">
+              <span class="skill-name">${it.name}</span>
+              <div class="skill-sub-row">
+                <span class="skill-tag">${it.desc.slice(0, 22)}</span>
+                <span class="skill-cost">x${qty}</span>
+              </div>
+            </div>
           `;
           btn.addEventListener('click', () => c.useCombatItem(id));
           this.els.combatList.appendChild(btn);
@@ -410,18 +414,20 @@ export class HUDController {
       tpl.skills.forEach((sk) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'skill-row-btn';
+        btn.className = 'skill-card-btn';
         if (c.pendingAllyAction && c.pendingAllyAction.kind === 'skill' && c.pendingAllyAction.data.id === sk.id) {
           btn.classList.add('selected');
         }
         btn.disabled = hero.ap < sk.cost;
         btn.innerHTML = `
           <img class="skill-icon" src="./sprites/${sk.icon}.png" alt="" />
-          <span class="skill-name">${sk.name}</span>
-          <span class="skill-meta">
-            <span class="skill-tag">${sk.tag}</span>
-            <span class="skill-cost">${sk.cost > 0 ? sk.cost + ' AP' : '0 AP'}</span>
-          </span>
+          <div class="skill-text-col">
+            <span class="skill-name">${sk.name}</span>
+            <div class="skill-sub-row">
+              <span class="skill-tag">${sk.tag}</span>
+              <span class="skill-cost ${sk.cost === 0 ? 'free' : ''}">${sk.cost > 0 ? sk.cost + ' AP' : '0 AP'}</span>
+            </div>
+          </div>
         `;
         btn.addEventListener('click', () => c.useHeroSkill(sk.id));
         this.els.combatList.appendChild(btn);

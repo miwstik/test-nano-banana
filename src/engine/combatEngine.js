@@ -1,7 +1,7 @@
 // Turn-based Tactical Combat Engine (Darkest Dungeon / Gothic RPG style matching IMG_7068.png)
 
 import { ENEMY_TEMPLATES, HERO_TEMPLATES, ITEMS, STATUS_LABELS } from '../data/gameData.js';
-import { getSprite } from './assets.js';
+import { drawAnimFrame, getAnimMeta, getSprite } from './assets.js';
 import { audio } from './audio.js';
 
 export class CombatEngine {
@@ -798,14 +798,13 @@ export class CombatEngine {
 
     this._renderArenaBackdrop(ctx, w, h);
 
-    // Render 4 Heroes on Left
+    // Render 4 Heroes on Left with real frame-by-frame Idle / Attack / Hurt animations
     const activeHeroIdx = this.activeActor && this.activeActor.side === 'hero' ? this.activeActor.index : -1;
     this.state.party.forEach((hero, i) => {
       const pos = this._getActorScreenPos('hero', i, w, h);
       const anim = this.heroAnims[i];
-      const breathe = hero.hp > 0 ? Math.sin(this.time * 3.2 + i * 1.1) * 2.2 : 0;
-      const lungeX = anim.lunge * 26;
-      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 28) * 6 : 0;
+      const lungeX = anim.lunge * 28;
+      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 28) * 5 : 0;
       const x = pos.x + lungeX + hurtX;
       const y = pos.y;
 
@@ -814,7 +813,7 @@ export class CombatEngine {
         const pulse = 0.8 + Math.sin(this.time * 6) * 0.2;
         ctx.save();
         ctx.strokeStyle = `rgba(255, 212, 118, ${pulse})`;
-        ctx.fillStyle = 'rgba(255, 195, 92, 0.16)';
+        ctx.fillStyle = 'rgba(255, 195, 92, 0.18)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.ellipse(x, y + 4, 34, 11, 0, 0, Math.PI * 2);
@@ -828,45 +827,58 @@ export class CombatEngine {
         ctx.fill();
       }
 
-      const spriteKey = anim.pose === 'atk' ? hero.combatAtk : anim.pose === 'guard' ? hero.combatGuard : hero.combatIdle;
-      const sp = getSprite(spriteKey);
-      if (sp) {
-        ctx.save();
-        if (hero.hp <= 0) ctx.globalAlpha = 0.28;
-        if (anim.hurt > 0.35) ctx.filter = 'brightness(1.8) saturate(1.4)';
-        const scale = Math.min(1.02, h / 420) * (hero.id === 'knight' ? 1.04 : 0.96);
-        const dw = sp.width * scale;
-        const dh = sp.height * scale;
-        ctx.drawImage(sp, x - dw * 0.5, y - dh + 10 + breathe, dw, dh);
-        ctx.restore();
+      // Determine current animation state & frame index
+      let act = 'idle';
+      let fIdx = Math.floor(this.time * 4.8 + i * 1.3);
+      if (anim.pose === 'atk' && anim.poseTimer > 0) {
+        act = 'attack';
+        const meta = getAnimMeta(hero.id, 'attack');
+        const prog = 1 - anim.poseTimer / 0.55;
+        fIdx = Math.min((meta?.frames || 5) - 1, Math.floor(prog * (meta?.frames || 5)));
+      } else if (anim.hurt > 0.05) {
+        act = 'hurt';
+        const meta = getAnimMeta(hero.id, 'hurt');
+        const prog = 1 - anim.hurt;
+        fIdx = Math.min((meta?.frames || 3) - 1, Math.floor(prog * (meta?.frames || 3)));
       }
 
-      // Ground HP/AP micro-bars under hero feet (just like IMG_7068.png!)
+      const targetH = Math.round(h * (hero.id === 'knight' ? 0.28 : 0.265));
+      ctx.save();
+      if (hero.hp <= 0) ctx.globalAlpha = 0.28;
+      if (anim.hurt > 0.45) ctx.filter = 'brightness(1.65) saturate(1.35)';
+      const drawn = drawAnimFrame(ctx, hero.id, act, fIdx, x, y + 5, targetH, false);
+      if (!drawn) {
+        const sp = getSprite(hero.combatIdle);
+        if (sp) {
+          const sc = targetH / sp.height;
+          ctx.drawImage(sp, x - sp.width * sc * 0.5, y - targetH + 8, sp.width * sc, targetH);
+        }
+      }
+      ctx.restore();
+
       if (hero.hp > 0) {
-        this._drawUnitBars(ctx, x, y + 14, 52, hero.hp / hero.maxHp, hero.ap / hero.maxAp, hero.statuses, false);
+        this._drawUnitBars(ctx, x, y + 14, 54, hero.hp / hero.maxHp, hero.ap / hero.maxAp, hero.statuses, false);
       }
     });
 
-    // Render Enemies on Right (back-to-front so boss stands tall)
+    // Render Enemies on Right with real frame-by-frame Idle / Attack / Hurt animations (flipped left!)
     const enemyDrawOrder = this.enemies.map((e, i) => ({ e, i })).sort((a, b) => (a.e.isBoss ? -1 : 1));
     for (const { e, i } of enemyDrawOrder) {
       if (e.hp <= 0) continue;
       const pos = this._getActorScreenPos('enemy', i, w, h);
       const anim = e.anim;
-      const breathe = Math.sin(this.time * 2.7 + i * 1.6) * (e.isBoss ? 3.5 : 2.2);
-      const lungeX = -anim.lunge * 30;
-      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 30) * 7 : 0;
+      const lungeX = -anim.lunge * 32;
+      const hurtX = anim.hurt > 0 ? Math.sin(anim.hurt * 30) * 6 : 0;
       const x = pos.x + lungeX + hurtX;
       const y = pos.y;
       const isSelected = i === this.selectedEnemyIdx;
 
-      // Target reticle or ground shadow
       if (isSelected) {
         const pulse = 0.8 + Math.sin(this.time * 7) * 0.2;
         ctx.save();
         ctx.strokeStyle = `rgba(245, 86, 68, ${pulse})`;
-        ctx.fillStyle = 'rgba(215, 45, 40, 0.2)';
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = 'rgba(215, 45, 40, 0.22)';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.ellipse(x, y + 5, e.isBoss ? 64 : 38, e.isBoss ? 18 : 11, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -879,21 +891,35 @@ export class CombatEngine {
         ctx.fill();
       }
 
-      const sp = getSprite(anim.pose === 'atk' ? e.spriteAtk : e.spriteIdle);
-      if (sp) {
-        ctx.save();
-        if (anim.hurt > 0.35) ctx.filter = 'brightness(1.9) saturate(1.5)';
-        const baseScale = Math.min(1.0, h / 430);
-        // Normalize sprite heights nicely while keeping Golgoth monumental
-        const targetH = e.isBoss ? h * 0.56 : e.isElite ? h * 0.38 : h * 0.31;
-        const scale = (targetH / sp.height) * (baseScale / 0.96);
-        const dw = sp.width * scale;
-        const dh = sp.height * scale;
-        ctx.drawImage(sp, x - dw * 0.5, y - dh + 12 + breathe, dw, dh);
-        ctx.restore();
+      let act = 'idle';
+      let fIdx = Math.floor(this.time * 4.5 + i * 1.7);
+      if (anim.pose === 'atk' && anim.poseTimer > 0) {
+        act = 'attack';
+        const meta = getAnimMeta(e.tplId, 'attack');
+        const prog = 1 - anim.poseTimer / 0.55;
+        fIdx = Math.min((meta?.frames || 5) - 1, Math.floor(prog * (meta?.frames || 5)));
+      } else if (anim.hurt > 0.05) {
+        act = 'hurt';
+        const meta = getAnimMeta(e.tplId, 'hurt');
+        const prog = 1 - anim.hurt;
+        fIdx = Math.min((meta?.frames || 3) - 1, Math.floor(prog * (meta?.frames || 3)));
       }
 
-      this._drawUnitBars(ctx, x, y + 14, e.isBoss ? 86 : 54, e.hp / e.maxHp, null, e.statuses, true);
+      const targetH = e.isBoss ? h * 0.48 : e.isElite ? h * 0.34 : e.tplId === 'hound' ? h * 0.23 : h * 0.29;
+      ctx.save();
+      if (anim.hurt > 0.45) ctx.filter = 'brightness(1.75) saturate(1.4)';
+      // Flip horizontally so right-facing animation strips face LEFT toward our heroes!
+      const drawn = drawAnimFrame(ctx, e.tplId, act, fIdx, x, y + 6, targetH, true);
+      if (!drawn) {
+        const sp = getSprite(e.spriteIdle);
+        if (sp) {
+          const sc = targetH / sp.height;
+          ctx.drawImage(sp, x - sp.width * sc * 0.5, y - targetH + 10, sp.width * sc, targetH);
+        }
+      }
+      ctx.restore();
+
+      this._drawUnitBars(ctx, x, y + 14, e.isBoss ? 88 : 56, e.hp / e.maxHp, null, e.statuses, true);
     }
 
     // Sprite VFX overlays
@@ -911,7 +937,7 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    // Floating Damage & Crit Popups (bold gothic style matching IMG_7068.png `-48 CRIT!`)
+    // Floating Damage & Crit Popups
     for (const p of this.popups) {
       const alpha = Math.min(1, (p.life / p.maxLife) * 1.6);
       ctx.save();
@@ -947,7 +973,6 @@ export class CombatEngine {
 
   _drawUnitBars(ctx, cx, y, barW, hpRatio, apRatio, statuses, isEnemy) {
     const x = cx - barW * 0.5;
-    // HP Bar
     ctx.fillStyle = '#0c0809';
     ctx.fillRect(x - 1, y - 1, barW + 2, 7);
     ctx.fillStyle = isEnemy ? '#c92a2a' : '#c62e29';
@@ -956,7 +981,6 @@ export class CombatEngine {
     ctx.lineWidth = 1;
     ctx.strokeRect(x - 1, y - 1, barW + 2, 7);
 
-    // AP Bar for heroes
     if (apRatio !== null) {
       ctx.fillStyle = '#0a090c';
       ctx.fillRect(x - 1, y + 7, barW + 2, 4);
@@ -964,7 +988,6 @@ export class CombatEngine {
       ctx.fillRect(x, y + 8, Math.max(0, barW * apRatio), 2.5);
     }
 
-    // Status pills underneath
     if (statuses.length > 0) {
       const sy = apRatio !== null ? y + 14 : y + 9;
       statuses.slice(0, 4).forEach((st, idx) => {
@@ -983,126 +1006,176 @@ export class CombatEngine {
   }
 
   _renderArenaBackdrop(ctx, w, h) {
-    const floorTop = h * 0.56;
+    const floorTop = h * 0.57;
 
-    // 1. Dramatic Twilight Gothic Sky (matching IMG_7068.png crimson sky!)
+    // 1. Dramatic Gothic Twilight Sky
     const sky = ctx.createLinearGradient(0, 0, 0, floorTop);
     if (this.theme === 'cemetery') {
-      sky.addColorStop(0, '#121821');
-      sky.addColorStop(0.55, '#2b2430');
-      sky.addColorStop(1, '#3a1f24');
+      sky.addColorStop(0, '#101620');
+      sky.addColorStop(0.55, '#242230');
+      sky.addColorStop(1, '#341c24');
     } else if (this.theme === 'street' || this.theme === 'plaza') {
-      sky.addColorStop(0, '#1c1015');
-      sky.addColorStop(0.55, '#471e1e');
+      sky.addColorStop(0, '#1a0e13');
+      sky.addColorStop(0.55, '#4b201e');
       sky.addColorStop(1, '#261416');
     } else {
-      // Cathedral crimson dusk
       sky.addColorStop(0, '#1e0b0f');
-      sky.addColorStop(0.5, '#64211f');
-      sky.addColorStop(1, '#2f1414');
+      sky.addColorStop(0.5, '#68221e');
+      sky.addColorStop(1, '#2d1414');
     }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, floorTop + 10);
 
-    // 2. Distant gothic ruined silhouettes
-    ctx.fillStyle = '#181115';
+    // 2. Distant gothic city silhouettes
+    ctx.fillStyle = '#150f13';
     ctx.beginPath();
     ctx.moveTo(0, floorTop);
-    ctx.lineTo(0, floorTop * 0.25);
-    ctx.lineTo(w * 0.14, floorTop * 0.12);
-    ctx.lineTo(w * 0.24, floorTop * 0.38);
-    ctx.lineTo(w * 0.36, floorTop * 0.26);
-    ctx.lineTo(w * 0.44, floorTop * 0.48);
-    ctx.lineTo(w * 0.56, floorTop * 0.45);
+    ctx.lineTo(0, floorTop * 0.32);
+    ctx.lineTo(w * 0.12, floorTop * 0.18);
+    ctx.lineTo(w * 0.24, floorTop * 0.42);
+    ctx.lineTo(w * 0.38, floorTop * 0.28);
+    ctx.lineTo(w * 0.52, floorTop * 0.44);
     ctx.lineTo(w * 0.68, floorTop * 0.22);
-    ctx.lineTo(w * 0.82, floorTop * 0.34);
-    ctx.lineTo(w * 0.92, floorTop * 0.15);
-    ctx.lineTo(w, floorTop * 0.28);
+    ctx.lineTo(w * 0.84, floorTop * 0.34);
+    ctx.lineTo(w, floorTop * 0.2);
     ctx.lineTo(w, floorTop);
     ctx.closePath();
     ctx.fill();
 
-    // 3. Stone perspective arena floor
+    // 3. Perspective Stone Arena Floor (grounded flush underneath the back wall!)
     const floorGrad = ctx.createLinearGradient(0, floorTop, 0, h);
-    floorGrad.addColorStop(0, '#2a2220');
-    floorGrad.addColorStop(0.45, '#3b312d');
-    floorGrad.addColorStop(1, '#181312');
+    floorGrad.addColorStop(0, '#27201e');
+    floorGrad.addColorStop(0.45, '#392f2b');
+    floorGrad.addColorStop(1, '#161211');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, floorTop, w, h - floorTop);
 
-    // Perspective stone flagstones
+    // Grounded sidewalk curb strip across the back of the floor
+    ctx.fillStyle = '#1f1918';
+    ctx.fillRect(0, floorTop - 4, w, 10);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, floorTop + 5, w, 5);
+
     ctx.strokeStyle = 'rgba(12, 9, 9, 0.55)';
     ctx.lineWidth = 1.2;
     for (let r = 0; r < 5; r++) {
-      const ry = floorTop + (r * r * 6) + r * 12;
+      const ry = floorTop + 8 + r * r * 6 + r * 11;
       ctx.beginPath();
       ctx.moveTo(0, ry);
       ctx.lineTo(w, ry);
       ctx.stroke();
     }
-    for (let c = -5; c <= 5; c++) {
+    for (let c = -6; c <= 6; c++) {
       ctx.beginPath();
-      ctx.moveTo(w * 0.5 + c * 62, floorTop);
+      ctx.moveTo(w * 0.5 + c * 62, floorTop + 4);
       ctx.lineTo(w * 0.5 + c * 145, h);
       ctx.stroke();
     }
 
-    // 4. Layered extracted Gothic Props per theme!
-    const drawProp = (name, x, y, scale, alpha = 1) => {
+    // Helper: draw grounded sprite flush with baseY + optional contact shadow
+    const drawGrounded = (name, cx, baseY, scale, alpha = 1, shadow = false) => {
       const sp = getSprite(name);
-      if (!sp) return;
-      ctx.save();
-      ctx.globalAlpha = alpha;
+      if (!sp) return null;
       const dw = sp.width * scale;
       const dh = sp.height * scale;
-      ctx.drawImage(sp, x - dw * 0.5, y - dh, dw, dh);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (shadow) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 2, dw * 0.42, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.drawImage(sp, cx - dw * 0.5, baseY - dh, dw, dh);
       ctx.restore();
+      return { dw, dh };
     };
 
-    const s = Math.min(1.15, h / 390);
-    if (this.theme === 'cemetery') {
-      drawProp('combat_fence', w * 0.2, floorTop + 8, s * 1.1, 0.85);
-      drawProp('combat_fence', w * 0.8, floorTop + 8, s * 1.1, 0.85);
-      drawProp('combat_gravestones', w * 0.34, floorTop + 14, s * 0.8, 0.9);
-      drawProp('combat_gravestones', w * 0.68, floorTop + 14, s * 0.8, 0.9);
-      drawProp('combat_altar', w * 0.5, floorTop + 16, s * 1.05, 0.95);
-      drawProp('combat_brazier_1', w * 0.12, floorTop + 26, s * 0.9, 0.95);
-      drawProp('combat_brazier_2', w * 0.88, floorTop + 26, s * 0.9, 0.95);
-    } else if (this.theme === 'street' || this.theme === 'plaza') {
-      drawProp('arch_shopfront', w * 0.16, floorTop + 12, s * 1.25, 0.82);
-      drawProp('combat_arch', w * 0.5, floorTop + 10, s * 1.5, 0.85);
-      drawProp('arch_ruin_corner', w * 0.84, floorTop + 14, s * 1.25, 0.82);
-      drawProp('prop_lamp_post', w * 0.3, floorTop + 14, s * 1.0, 0.92);
-      drawProp('prop_lamp_post', w * 0.72, floorTop + 14, s * 1.0, 0.92);
-      drawProp('combat_brazier_2', w * 0.5, floorTop + 20, s * 0.8, 0.95);
+    const s = Math.min(1.12, h / 390);
+    const wallY = floorTop + 4;
+
+    if (this.theme === 'street') {
+      // Snapped continuous modular gothic town facade! (Zero floating objects!)
+      const wallScale = s * 1.15;
+      const wallH = 100 * wallScale;
+      const modules = [
+        'mod_wall_left', 'mod_wall_window', 'mod_wall_door', 'mod_wall_window',
+        'mod_wall_right', 'mod_ruin_left', 'mod_ruin_mid', 'mod_wall_window', 'mod_wall_right',
+      ];
+      let curX = 0;
+      modules.forEach((m, idx) => {
+        const sp = getSprite(m);
+        if (!sp) return;
+        const dw = sp.width * wallScale;
+        const dh = sp.height * wallScale;
+        ctx.drawImage(sp, curX - 2, wallY - dh, dw + 4, dh);
+        // Snap slate roof seamlessly on top of intact facade modules!
+        if (idx <= 4) {
+          const rName = idx === 0 ? 'mod_roof_left' : idx === 4 ? 'mod_roof_right' : 'mod_roof_mid';
+          const rsp = getSprite(rName);
+          if (rsp) {
+            const rw = rsp.width * wallScale * 0.85;
+            const rh = rsp.height * wallScale * 0.85;
+            ctx.drawImage(rsp, curX + dw * 0.5 - rw * 0.5, wallY - wallH - rh + 12, rw, rh);
+          }
+        }
+        curX += dw - 3;
+      });
+      // Street lamps & grounded props flush on curb
+      drawGrounded('dec_street_lamp', w * 0.24, wallY + 6, s * 0.85, 0.96, true);
+      drawGrounded('dec_street_lamp', w * 0.76, wallY + 6, s * 0.85, 0.96, true);
+      drawGrounded('combat_brazier_2', w * 0.5, wallY + 10, s * 0.72, 0.96, true);
+    } else if (this.theme === 'plaza') {
+      // Modular cloister arcade + continuous wrought-iron fence + belltower backdrop
+      const ws = s * 1.1;
+      drawGrounded('mod_arcade', w * 0.14, wallY, ws * 1.25, 0.92);
+      drawGrounded('mod_arcade', w * 0.86, wallY, ws * 1.25, 0.92);
+      drawGrounded('mod_fence_mid', w * 0.34, wallY, ws * 1.05, 0.92);
+      drawGrounded('mod_fence_mid', w * 0.66, wallY, ws * 1.05, 0.92);
+      drawGrounded('dec_belltower', w * 0.5, wallY + 2, s * 1.1, 0.95);
+      drawGrounded('dec_street_lamp', w * 0.27, wallY + 6, s * 0.85, 0.96, true);
+      drawGrounded('dec_street_lamp', w * 0.73, wallY + 6, s * 0.85, 0.96, true);
+    } else if (this.theme === 'cemetery') {
+      // Continuous wrought-iron cemetery fence + monumental Skull Crypt center + chained obelisks
+      const fs = s * 1.15;
+      drawGrounded('mod_fence_left', w * 0.08, wallY, fs, 0.9);
+      drawGrounded('mod_fence_mid', w * 0.22, wallY, fs, 0.9);
+      drawGrounded('mod_fence_mid', w * 0.78, wallY, fs, 0.9);
+      drawGrounded('mod_fence_gate', w * 0.92, wallY, fs, 0.9);
+      drawGrounded('dec_skull_crypt', w * 0.5, wallY + 4, s * 1.08, 0.96);
+      drawGrounded('dec_chain_obelisk', w * 0.33, wallY + 6, s * 0.78, 0.94, true);
+      drawGrounded('dec_chain_obelisk', w * 0.67, wallY + 6, s * 0.78, 0.94, true);
+      drawGrounded('combat_brazier_1', w * 0.14, wallY + 12, s * 0.8, 0.96, true);
+      drawGrounded('combat_brazier_2', w * 0.86, wallY + 12, s * 0.8, 0.96, true);
     } else {
-      // Iconic Gothic Cathedral Ruin (matching IMG_7068.png!)
-      drawProp('combat_stained_glass', w * 0.13, floorTop + 6, s * 1.48, 0.92);
-      drawProp('combat_pillar', w * 0.26, floorTop + 10, s * 1.32, 0.9);
-      drawProp('combat_gargoyle_l', w * 0.34, floorTop - 44 * s, s * 1.15, 0.9);
-      drawProp('combat_arch', w * 0.5, floorTop + 8, s * 1.65, 0.92);
-      drawProp('combat_altar', w * 0.49, floorTop + 18, s * 1.05, 0.96);
-      drawProp('combat_gargoyle_r', w * 0.66, floorTop - 44 * s, s * 1.15, 0.9);
-      drawProp('combat_pillar', w * 0.78, floorTop + 10, s * 1.32, 0.9);
-      drawProp('combat_chains', w * 0.58, floorTop * 0.45, s * 0.95, 0.75);
-      drawProp('combat_brazier_1', w * 0.06, floorTop + 26, s * 0.9, 0.95);
-      drawProp('combat_brazier_1', w * 0.94, floorTop + 26, s * 0.9, 0.95);
+      // Iconic Symmetrical Gothic Cathedral Chancel (matching IMG_7068.png with modular buttresses, stained glass, organ, altar!)
+      const ws = s * 1.15;
+      drawGrounded('mod_arcade', w * 0.16, wallY, ws * 1.35, 0.88);
+      drawGrounded('mod_arcade', w * 0.84, wallY, ws * 1.35, 0.88);
+      drawGrounded('mod_buttress_l', w * 0.31, wallY, ws * 1.35, 0.9);
+      drawGrounded('mod_buttress_r', w * 0.69, wallY, ws * 1.35, 0.9);
+      drawGrounded('combat_stained_glass', w * 0.5, wallY - 12 * s, s * 1.55, 0.92);
+      drawGrounded('dec_pipe_organ', w * 0.12, wallY + 4, s * 0.95, 0.94, true);
+      drawGrounded('dec_altar_book', w * 0.5, wallY + 8, s * 0.9, 0.96, true);
+      drawGrounded('dec_pulpit', w * 0.88, wallY + 4, s * 0.92, 0.94, true);
+      drawGrounded('combat_brazier_1', w * 0.28, wallY + 10, s * 0.82, 0.96, true);
+      drawGrounded('combat_brazier_1', w * 0.72, wallY + 10, s * 0.82, 0.96, true);
     }
 
-    // 5. Warm firelight flicker glow & dark vignette
-    const flick = 0.9 + Math.sin(this.time * 9) * 0.1;
+    // 5. Warm firelight flicker glow & dark atmospheric vignette
+    const flick = 0.92 + Math.sin(this.time * 9) * 0.08;
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const warm = ctx.createRadialGradient(w * 0.5, floorTop, 20, w * 0.5, floorTop, w * 0.48 * flick);
-    warm.addColorStop(0, 'rgba(255, 136, 54, 0.16)');
+    const warm = ctx.createRadialGradient(w * 0.5, floorTop, 20, w * 0.5, floorTop, w * 0.5 * flick);
+    warm.addColorStop(0, 'rgba(255, 136, 54, 0.18)');
     warm.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = warm;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    const edgeVig = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.25, w * 0.5, h * 0.45, w * 0.65);
+    const edgeVig = ctx.createRadialGradient(w * 0.5, h * 0.46, w * 0.28, w * 0.5, h * 0.46, w * 0.66);
     edgeVig.addColorStop(0, 'rgba(0,0,0,0)');
-    edgeVig.addColorStop(1, 'rgba(6, 4, 5, 0.62)');
+    edgeVig.addColorStop(1, 'rgba(6, 4, 5, 0.58)');
     ctx.fillStyle = edgeVig;
     ctx.fillRect(0, 0, w, h);
   }

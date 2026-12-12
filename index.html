@@ -134,16 +134,14 @@
             </div>
           </div>
 
-          <!-- Combat Controls Center + Right -->
+          <!-- Combat Controls Center + Right (iPhone thumb-friendly 2x2 big cards + 3 utility buttons) -->
           <div id="hud-combat-bottom" class="combat-bottom-panels hidden">
-            <div class="combat-actions-col">
-              <button class="combat-cat-btn" data-combat-tab="attack" type="button">ATTAQUER</button>
-              <button class="combat-cat-btn active" data-combat-tab="skills" type="button">COMPÉTENCES</button>
-              <button class="combat-cat-btn" data-combat-tab="items" type="button">OBJETS</button>
-              <button class="combat-cat-btn" data-combat-tab="guard" type="button">GARDE</button>
-              <button class="combat-cat-btn" data-combat-tab="flee" type="button">FUIR</button>
+            <div id="ui-combat-list" class="combat-skill-grid"></div>
+            <div class="combat-util-col">
+              <button id="btn-combat-items-toggle" class="combat-util-btn" data-combat-tab="items" type="button">🎒 OBJETS</button>
+              <button class="combat-util-btn combat-util-guard" data-combat-tab="guard" type="button">🛡 GARDE</button>
+              <button class="combat-util-btn combat-util-flee" data-combat-tab="flee" type="button">↩ FUIR</button>
             </div>
-            <div id="ui-combat-list" class="combat-skill-list"></div>
             <div id="ui-target-panel" class="target-info-panel">
               <div class="target-header">
                 <span id="ui-target-name" class="target-name">CIBLE</span>
